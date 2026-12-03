@@ -8,6 +8,14 @@ compatibility labels for Codex task, thread, worktree, UI, and scheduling
 controls. The labels do not imply that shared reasoning or subagent delegation
 is Desktop-only.
 
+The [Issue #401 maintenance plan](plans/issue-401-runtime-compat-0173.md) covers
+the CLI 0.173.0 interface reassessment and Desktop attachment, target,
+sourceRoot and history guidance. Desktop remains a thin adapter over the shared
+workflow. Help/schema checks do not establish live lifecycle or sandbox
+qualification. Raw verification and review output belongs in ignored `.work/`
+artifacts under the [document classification rules](README.md); existing dated
+compatibility records below retain their historical scope.
+
 [2026-10-30 compatibility evidence](codex-runtime-compatibility-evidence-2026-10-30.md)
 分開核對 CLI `0.166.0`、Desktop `26.1027.30824`／build `22943` 與 bundled CLI
 `0.166.0-alpha.5.1`。修正 Desktop worktree 的明確 ref、sourceRoot、attachment／cwd
