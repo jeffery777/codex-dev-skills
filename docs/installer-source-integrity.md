@@ -1,5 +1,21 @@
 # 固定來源安裝與回復 / Fixed-source installation and recovery
 
+## Issue #401: 0.41.0 adapter mapping / 接口維護映射
+
+Issue #401 追加第 21 筆固定來源映射：source/package `0.41.0` 對應已審
+payload commit `ae94d548d64bf44bc8d0abd8896ee3c0229105fc`，包含依當次 schema 核對的
+Desktop 附件、target、來源授權與 history 分頁指引。Catalog 能力描述使其身分
+與先前 `0.41.0` 來源不同；前 20 筆映射完整保留，Core、受管檔案集合與
+executable bits 不變。
+
+This point-in-time mapping binds the reviewed adapter payload above. Preserve
+all twenty prior mappings and the existing fail-closed source checks. A
+same-version change in catalog identity still requires all managed groups in
+either direction. The installer receipt records the actual selected source
+HEAD, which can differ from this mapping's reviewed payload commit when only
+non-payload files changed. This record does not prove publication, installation,
+live activation or runtime qualification.
+
 ## Issue #380: 0.39.0 manual retro mapping / 手動回顧映射
 
 Issue #380 追加第十四筆固定來源映射：source/package `0.39.0` 對應已審 payload commit `9d6c0bdce2f9b4d18f88a97a71110a57796324fa`，加入手動且僅提案的 dev-retro 與 knowledge policy 封裝閉包，保留 #379 需求追溯及 Core v0.5.0 完整 31 檔。新的技能 catalog 與前十三筆依精確 catalog／payload 身分區分，不只按版本字串；前十三筆映射保持不變。
