@@ -3,22 +3,27 @@
 本 reference 僅在已授權工作需要隔離 checkout，且當次 Desktop 正式工具清單
 提供 `create_worktree` 時載入。共享工作流負責範圍、ownership、驗證與完成；
 這是目前任務的 checkout 操作，不是新 task、history fork 或 handoff。
-以下為 2026-10-30 當次 schema；操作前仍須重驗完整 callable。
+以下指引依 2026-12-02 公開 schema 更新；操作前仍須重驗完整 callable。
 
 ## 操作與前置
 
 先核對來源 repository、Git status／branch／HEAD／remotes、修改範圍與單一
 writer。沿用涵蓋該隔離工作的既有授權；工具可見性不授予操作權。
 
-- 先呼叫 `list_artifacts`，核對目前 task 的附件與使用狀態；優先重用來源合適、
+- 先呼叫 `list_attachments({})`，從回傳的 `attachments` 核對目前 chat 的附件；
+  它不是所有 checkout 的清單。舊 host 可能僅回 PR，缺少 worktree 項目不能證明
+  工作樹不存在、沒有 owner 或可以重建；覆蓋不足時保留 unknown，先用公開介面
+  查清來源與 ownership，不因附件未列出就 create 或 attach。優先重用來源合適、
   既有修改已妥善處理且沒有其他工作依賴的 active worktree。名稱不同不是重建
   理由；archived worktree 使用 `restore_worktree`，不能以 attach 繞過 restore。
 - `create_worktree` 必填 `allowAsync: true` 與明確 `ref`。先取得需要的遠端來源，
   再核對該 local Git revision；不省略來源或推定 remote default／目前 HEAD。
   新工作樹從指定 ref 以 detached HEAD 開始。只搬未提交修改時選排除無關提交
   的 default-branch base；只有來源提交也在本次範圍內才使用 source HEAD。
-- `sourceRoot` 是選填的來源 repository 絕對路徑。Projectless chat 只可使用
-  使用者選定的 repository；project chat 使用 cwd 或 workspace folders。
+- `sourceRoot` 是選填的來源 repository 絕對路徑。當次工具允許目前 host
+  （local、SSH 或 WSL）上的 Git checkout，包括 workspace folders 之外的來源。
+  工具接受範圍不等於使用者授權；先核對精確 repository、host、既有授權與單一
+  writer，不把本機路徑送到遠端 host。省略時只使用明確的 cwd 或 workspace 來源。
   多個已選 repository 分別呼叫，不以 path 猜測、同名 repo 或工具存在擴大範圍。
 - `name` 可省略；指定時使用最多 64 字元的小寫連字號名稱。四字元以上全
   十六進位名稱及 Windows device names 為保留值。runtime 可為重名加後綴；

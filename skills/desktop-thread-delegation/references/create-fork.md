@@ -43,11 +43,17 @@ prompt before mutation, and honor the exact already-authorized execution mode.
   omitted `onMissing` means `error`, and `create-branch` requires the exact new
   branch explicitly requested by the user.
 - Preserve runtime-observed project `hostId`, local/remote classification,
-  and `isGitRepository`. A cloud target, including `chatgptWorkCloud`, requires
-  explicit authorization. For explicitly requested Codex Cloud, first call
-  `list_cloud_environments`; use a returned runnable `environmentConfigId` in
-  `target: {"type":"codexCloud","environmentConfigId":"..."}`. Do not infer
-  that identity from a local project or treat schema support as live qualification.
+  and `isGitRepository`. The 2026-12-02 `create_thread` schema accepts only
+  `project` and `projectless` targets. Use only variants in the active schema.
+  Historical `codexCloud` or `chatgptWorkCloud` examples do not establish support.
+  `list_cloud_environments` alone does not establish cloud creation support.
+  If another runtime exposes a cloud target, inspect its full schema and require
+  explicit cloud authorization before dispatch. Only when that schema supports
+  `codexCloud`, use a runnable `environmentConfigId` from
+  `list_cloud_environments`; a local project ID cannot substitute for it.
+  If the requested target is absent, report it unavailable for this operation
+  and use a prompt/manual fallback, not a substituted destination.
+  Schema support does not establish live qualification.
   Omit model/reasoning overrides unless the user explicitly requests supported values.
 
 ## Prompt, Title, And Environment

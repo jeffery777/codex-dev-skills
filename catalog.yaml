@@ -148,7 +148,7 @@ groups:
       - source: skills/cli-session-handoff
 
   desktop-delivery-workflow:
-    description: Three active Codex Desktop entry/control-plane adapters plus deprecated compatibility aliases over shared planning and review gates.
+    description: Three active Codex Desktop entry/control-plane adapters with current-schema attachment and target checks, source authorization, and bounded history pagination, plus deprecated compatibility aliases over shared planning and review gates.
     runtime: desktop
     depends_on: [shared-review-gates, codex-delivery-workflow, codex-cli-session-handoff]
     skills:
