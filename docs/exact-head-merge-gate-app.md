@@ -224,12 +224,29 @@ approval-count policy remains a separate human decision and is not a substitute
 for the App-backed exact-head check.
 
 The workflow-definition blob is pinned in the policy at both PR base and head.
-Therefore an ordinary PR cannot self-upgrade the required workflow or its pin
-after enforcement is active. Maintenance must be a separate authorized gate:
-disable the ruleset and read back that state, merge the reviewed workflow and
-matching policy-blob update, run a canary, then separately reactivate and read
-back the ruleset. Leaving enforcement active while changing either file would
-make every upgrade PR permanently unready by design.
+An ordinary PR cannot authorize its own workflow upgrade by changing that pin.
+For a healthy controller and upstream CI, use the two reviewed PRs in the
+[bounded workflow transition](../policies/github-exact-head-enforcement-profile.md#bounded-workflow-transition):
+merge a bridge that keeps the old workflow and pin, then update its bound rollout
+PR with that base, the new workflow, and the final ordinary sole-new pin. Keep
+enforcement active throughout this normal transition.
+
+If existing CI or the trusted default-branch controller cannot run, this bridge
+can itself be blocked. Stop the dependent merge and prepare an explicitly
+authorized maintenance recovery plan. Bind it to the actual PR and exact
+base/head, the complete live ruleset, only the failed prerequisites, operator,
+window, restoration payload and post-recovery canary. Preserve PR, Issue-link,
+review-thread, deletion and non-fast-forward protections. Do not disable the
+whole ruleset or treat local tests as successful hosted CI. An approved recovery
+exception remains an exception, not a passed readiness check. A final pin update
+in a candidate is source consistency, not deployed trust or merge authority.
+
+Actions event policies are a separate boundary. When a public repository blocks
+`pull_request_target`, review each trusted workflow and obtain authorization for
+an explicit, narrowly scoped event policy before applying it. Preserve the
+controller environment's default-branch restriction; checking out trusted code
+does not make an arbitrary workflow-dispatch ref trusted. See
+[Issue #403's plan](plans/issue-403-ci-runtime.md) for the proposed recovery scope.
 
 After the canary returns the dedicated App integration ID, the exact disabled
 mutation preview for existing ruleset `21035619` is the following, with

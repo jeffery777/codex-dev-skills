@@ -1359,15 +1359,41 @@ class WorkflowTransitionTests(unittest.TestCase):
         self.new = self.transition["new_workflow_blob_sha"]
         self.repository = self.transition["repository"]
 
-    def test_active_policy_matches_its_workflow_in_either_deployed_phase(self) -> None:
-        active = control.load_policy(self.POLICY)
-        blob = control.policy_blob_sha((ROOT / ".github/workflows/repository-validation.yml").read_bytes())
+    def assert_active_policy_matches_workflow(self, active, blob) -> None:
         self.assertEqual(blob, active["required_upstream_workflows"][0]["workflow_blob_sha"])
         if active["contract"] == "exact-head-merge-readiness-policy/v2":
-            self.assertEqual(self.transition, active["workflow_transition"])
+            transition = active["workflow_transition"]
+            self.assertEqual(self.repository, transition["repository"])
+            self.assertEqual(blob, transition["old_workflow_blob_sha"])
+            pr = transition["pr_number"]
+            new = transition["new_workflow_blob_sha"]
+            unknown = next(value * 40 for value in "012" if value * 40 not in {blob, new})
+            effective = self.resolve([blob, new], pr=pr, policy=active)
+            self.assertEqual(new, effective["required_upstream_workflows"][0]["workflow_blob_sha"])
+            for pair, number in (([blob, new], pr + 1), ([new, new], pr),
+                                 ([new, blob], pr), ([blob, unknown], pr)):
+                with self.subTest(pair=pair, pr=number), self.assertRaises(control.ControlPlaneError):
+                    self.resolve(pair, pr=number, policy=active)
         else:
             self.assertEqual("exact-head-merge-readiness-policy/v1", active["contract"])
             self.assertNotIn("workflow_transition", active)
+
+    def test_active_policy_matches_its_workflow_in_either_deployed_phase(self) -> None:
+        active = control.load_policy(self.POLICY)
+        blob = control.policy_blob_sha((ROOT / ".github/workflows/repository-validation.yml").read_bytes())
+        self.assert_active_policy_matches_workflow(active, blob)
+
+    def test_active_bridge_is_not_bound_to_the_historical_rollout_fixture(self) -> None:
+        blob = control.policy_blob_sha((ROOT / ".github/workflows/repository-validation.yml").read_bytes())
+        for pr, new in ((987, "e" * 40), (988, "f" * 40)):
+            with self.subTest(pr=pr, new=new):
+                candidate = json.loads(json.dumps(self.policy))
+                candidate["required_upstream_workflows"][0]["workflow_blob_sha"] = blob
+                candidate["workflow_transition"].update(
+                    pr_number=pr, old_workflow_blob_sha=blob, new_workflow_blob_sha=new,
+                )
+                active = control.parse_policy(json.dumps(candidate).encode())
+                self.assert_active_policy_matches_workflow(active, blob)
 
     def test_policy_versions_remain_strict(self) -> None:
         normal = dict(self.policy)
