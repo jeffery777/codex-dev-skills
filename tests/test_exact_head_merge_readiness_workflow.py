@@ -239,6 +239,18 @@ class ExactHeadReadinessWorkflowTests(unittest.TestCase):
         self.text = WORKFLOW.read_text(encoding="utf-8")
         self.workflow = yaml.safe_load(self.text)
 
+    def test_python_validation_and_controller_keep_a_supported_runner(self) -> None:
+        for path in (UPSTREAM_WORKFLOW, WORKFLOW):
+            workflow = yaml.safe_load(path.read_text(encoding="utf-8"))
+            for name, job in workflow["jobs"].items():
+                with self.subTest(workflow=path.name, job=name):
+                    self.assertEqual("ubuntu-24.04", job["runs-on"])
+                    for step in job["steps"]:
+                        if step.get("uses", "").startswith("actions/setup-python@"):
+                            self.assertEqual(
+                                ".python-version", step["with"]["python-version-file"]
+                            )
+
     def test_controller_is_demand_driven_without_periodic_polling(self) -> None:
         triggers = self.workflow[True]
         self.assertEqual(

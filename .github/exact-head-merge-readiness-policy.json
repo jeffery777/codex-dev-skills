@@ -10,7 +10,7 @@
       "workflow_path": ".github/workflows/repository-validation.yml",
       "event": "pull_request",
       "run_name_contract": "exact-pr-head/v1",
-      "workflow_blob_sha": "7d5d362bf83444554f0a25d9974e09fc22c6d194"
+      "workflow_blob_sha": "c905f66f13cd30a5e48ccc78adbbc78208d02f16"
     }
   ],
   "required_ci_policy": {
