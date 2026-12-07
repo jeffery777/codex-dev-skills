@@ -334,7 +334,7 @@ class RuntimeCompatibilityReleaseDocsTests(unittest.TestCase):
         self.assertIn(pathlib.Path(evidence_path).name, read("docs/runtime-compatibility.md"))
         notes = read("docs/releases/v0.41.2-split.md")
         for marker in ("release candidate for Issue #407", "not publication evidence",
-                       "第 23 筆", "前 22 筆", "B 不改 A 的受管 payload",
+                       "第 23 筆", "前 22 筆", "B 不改 A2 的受管 payload",
                        "最後確認", "歷史 release notes"):
             with self.subTest(marker=marker):
                 self.assertIn(marker, notes)

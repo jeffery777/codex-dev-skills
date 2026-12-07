@@ -2,9 +2,9 @@
 
 ## 0.41.2 — 接口相容性修補 / Runtime compatibility fixes
 
-Issue #407 補 Desktop history project／cursor 約束與 CLI 0.174 approval 繼承說明，保留共享 Core、CLI executors 及兩端薄 adapter 分工。同步測試、接口證據與封裝，準備 patch；來源／封裝不代表發布或安裝，正式 installer mapping 必須綁定真實已審 payload。詳見[準備紀錄](docs/releases/v0.41.2-split.md)。
+Issue #407 補 Desktop history project／cursor 約束，修正 CLI 0.174 root TUI approval 未傳入 exec 的固定 Never 參數並補繼承說明；保留共享 Core、App Server executor 及兩端薄 adapter 分工。同步測試、接口證據與封裝，準備 patch；來源／封裝不代表發布或安裝，正式 installer mapping 必須綁定真實已審 payload。詳見[準備紀錄](docs/releases/v0.41.2-split.md)。
 
-Correct existing history query and approval guidance without adding a runtime capability. Preserve shared completion and authorization rules, separate CLI/Desktop interfaces, historical notes and fixed Core. This patch preparation does not establish publication, installation or live runtime qualification.
+Correct history query guidance and pass the fixed Never setting through Exec config instead of an ignored root TUI flag, without adding a runtime capability. Preserve shared completion and authorization rules, separate CLI/Desktop interfaces, historical notes and fixed Core. This patch preparation does not establish publication, installation or live runtime qualification.
 
 ## 0.41.1 — Desktop 接口與 CI 維護修補
 

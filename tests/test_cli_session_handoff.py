@@ -62,6 +62,24 @@ def assert_public_help_shape(
 
 
 class PublicHelpContractTests(unittest.TestCase):
+    def test_all_operations_use_exec_config_instead_of_ignored_root_tui_approval(self) -> None:
+        for operation in ("start", "fresh-continuation", "resume", "fork"):
+            for sandbox in ("read-only", "workspace-write"):
+                with self.subTest(operation=operation, sandbox=sandbox):
+                    request = types.SimpleNamespace(
+                        executable=pathlib.Path("/fixture/codex"), sandbox=sandbox,
+                        workspace=ROOT, operation=operation,
+                        session_id=SESSION_ID if operation in {"resume", "fork"} else None,
+                    )
+                    argv = handoff.build_argv(request)
+                    root = argv[:argv.index("exec")]
+                    configs = [root[i + 1] for i, item in enumerate(root) if item == "-c"]
+                    policies = [value for value in configs if value.startswith("approval_policy=")]
+                    self.assertEqual(['approval_policy="never"'], policies)
+                    self.assertNotIn("--ask-for-approval", argv)
+                    self.assertEqual(sandbox, root[root.index("--sandbox") + 1])
+                    self.assertEqual("-", argv[-1])
+
     def test_zero_exit_root_or_parent_help_cannot_prove_subcommand(self) -> None:
         for output in ("Usage: codex [OPTIONS] [PROMPT]\n", "Usage: codex exec [OPTIONS]\n"):
             with self.subTest(output=output), self.assertRaises(AssertionError):
@@ -664,8 +682,8 @@ class CliSessionHandoffTests(unittest.TestCase):
             [
                 "--sandbox",
                 "read-only",
-                "--ask-for-approval",
-                "never",
+                "-c",
+                'approval_policy="never"',
                 "-c",
                 'shell_environment_policy.inherit="core"',
                 "-c",
@@ -711,8 +729,8 @@ class CliSessionHandoffTests(unittest.TestCase):
             [
                 "--sandbox",
                 "read-only",
-                "--ask-for-approval",
-                "never",
+                "-c",
+                'approval_policy="never"',
                 "-c",
                 'shell_environment_policy.inherit="core"',
                 "-c",
@@ -936,9 +954,18 @@ class CliSessionHandoffTests(unittest.TestCase):
         self.assertFalse(self.capture.exists())
 
     def test_unknown_fields_and_boolean_schema_fail_closed(self) -> None:
-        unknown = self.execute(request=self.request(extra_flags=["--unsafe"]))
-        self.assertEqual("stopped", unknown["status"])
-        self.assertEqual("validation_error", unknown["failure_class"])
+        for injected in (
+            {"extra_flags": ["--unsafe"]},
+            {"config": {"approval_policy": "on-request"}},
+            {"approval_policy": "on-request"},
+            {"approvals_reviewer": "auto_review"},
+        ):
+            with self.subTest(injected=injected):
+                unknown = self.execute(request=self.request(**injected))
+                self.assertEqual("stopped", unknown["status"])
+                self.assertEqual("validation_error", unknown["failure_class"])
+                self.assertFalse(unknown["boundaries"]["session_call_performed"])
+                self.assertFalse(self.capture.exists())
 
         authorization = dict(self.request()["authorization"])
         authorization["extra"] = True

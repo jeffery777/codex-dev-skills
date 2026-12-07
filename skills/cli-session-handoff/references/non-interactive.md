@@ -10,12 +10,21 @@ public help before relying on the selected operation.
 CLI 0.174.0 honors configured approvals for new sessions. Resume and fork inherit
 the source approval policy and reviewer independently; an explicit CLI override
 changes the supplied setting. Interactive approval requests are rejected in
-non-interactive exec. This executor already supplies an explicit sandbox and
-`--ask-for-approval never`; retain these controls and check the effective policy
-at the call site. Public help proves parser compatibility, not saved-policy
-inheritance or sandbox enforcement. The separate App Server route sets its own
-`approvalPolicy: never`; do not transfer qualification between these routes.
-See the [upstream change](https://github.com/openai/codex/pull/63515).
+non-interactive exec. The executor uses the fixed config argument
+`-c 'approval_policy="never"'` with its explicit sandbox. The root TUI flag
+`--ask-for-approval never` is not forwarded to exec in this version and cannot
+supply this control. Do not add caller-controlled config or conflicting overrides.
+Check the effective policy at the call site. Resume/fork overrides can persist in
+the resulting session, so retain exact session-action authorization; this fix
+restores the existing Never contract, not broader execution authority. It does
+not edit user config files or override managed constraints. The separate App
+Server route sets its own `approvalPolicy: never`; do not transfer qualification
+between these routes. Public help proves parser compatibility, not saved-policy
+inheritance or sandbox enforcement.
+
+See the [approval change](https://github.com/openai/codex/pull/63515),
+[root-to-exec forwarding](https://github.com/openai/codex/blob/rust-v0.174.0/codex-rs/cli/src/main.rs#L1224)
+and [exec config selection](https://github.com/openai/codex/blob/rust-v0.174.0/codex-rs/exec/src/lib.rs).
 
 The source `workspace` may be the selected local checkout or an existing
 worktree. That placement is independent of the child's mandatory private clone;

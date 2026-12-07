@@ -578,7 +578,11 @@ class NativeRuntimeContractDocsTests(unittest.TestCase):
         for marker in (
             "Resume and fork inherit the source approval policy and reviewer independently",
             "Interactive approval requests are rejected",
-            "`--ask-for-approval never`",
+            "The executor uses the fixed config argument",
+            'approval_policy="never"',
+            "is not forwarded to exec in this version",
+            "Do not add caller-controlled config",
+            "overrides can persist in the resulting session",
             "not saved-policy inheritance or sandbox enforcement",
             "do not transfer qualification between these routes",
         ):

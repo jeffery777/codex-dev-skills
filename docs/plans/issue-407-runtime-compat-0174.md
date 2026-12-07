@@ -18,13 +18,27 @@ checkout，保持單一 writer；既有 #385 未追蹤研究檔不納入、不�
 | Issue 需求 | 修補範圍與保留條件 | 驗證 |
 | --- | --- | --- |
 | R-01 | `list_threads.projectId` 只用於 ChatGPT、history、active chats，值取自 `list_projects`；cursor 綁定相同 source、host、project、archived 條件，改變條件從首頁重查 | 當次完整 schema、聚焦契約測試、獨立語意審查；不查私人 history |
-| R-02 | 說明 exec 的 configured／saved approval 繼承及非互動拒絕；保留 executor 明確 sandbox／never 與既有 private clone；App Server 路徑分開 | 兩個 CLI 各三項公開 help／argv／plugin JSON 檢查、選定公開 App Server schema 欄位核對；不宣稱 live enforcement |
+| R-02 | 修復 root TUI approval 未轉交 exec 的 D-01，改用固定 config Never；保留 sandbox／private clone 與精確 session 授權；App Server 路徑分開 | 四種 operation 的固定 config／拒絕注入與既有完整 CLI unit tests、兩個 CLI 各三項公開 parser checks、選定 App Server schema；不宣稱 live enforcement |
 | R-03 | 新增當輪相容性紀錄與索引；Desktop updater 結果只代表設定通道，callable 缺席只限當次入口，保留 fallback | 版本／公開 updater／完整 callable 證據，文件與 generated plugin 一致 |
 | R-04 | 準備 patch `0.41.2`，同步 catalog／installer／plugin 版本及新準備紀錄；先審查固定 payload A，再以真實 A SHA 追加 mapping B | 離線 release-state／封裝／Core、安裝往返與拒絕／回復測試、獨立深入 review、必要 SDS 與正式 gate |
 
 本次只修正既有接口契約，沒有新增技能、executor 或共享能力，採 patch，
 不採 minor `0.42.0`。來源／封裝版本、候選準備、GitHub 發布、已安裝與
 session 載入分開；舊 release notes 保持點時原文。
+
+## D-01 反證與最小修補
+
+實際 reviewer resume 的 human-approval warning 推翻原先只看 parser／root
+前綴的充分性判斷。獨立設計複核確認 0.174 Exec 不轉交 root TUI approval
+欄位，但會轉交 `-c` overrides。固定 `-c 'approval_policy="never"'` 恢復
+原 Never 契約；不增加 caller config、sandbox ceiling 或操作權，App Server
+保持獨立。Override 可能保留於所得 session，精確 session-action 授權仍必要。
+
+原 A `c25a2c7ea30a3f0f1766fa5734d5344be4dbb578` 尚未登錄／發布，不覆寫。
+修正版 A2 需完整受影響驗證、獨立 review 與必要 SDS 後另建真實 commit；
+B 只把尚未提交的第 23 映射改綁 A2，舊 22 筆保持。加入 A2 接受／原 A
+拒絕、往返與故障回復驗證；原始失敗與封存掃描保留各自範圍。修正本次候選
+文件中的已核實事實／安全缺陷，不為發布回寫其他歷史 notes。
 
 ## 風險、切片與證據
 
