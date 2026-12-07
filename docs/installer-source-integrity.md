@@ -1,5 +1,19 @@
 # 固定來源安裝與回復 / Fixed-source installation and recovery
 
+## Issue #405: 0.41.1 維護修補映射
+
+Issue #405 追加第 22 筆固定來源映射：source/package `0.41.1` 綁定實際已審
+payload commit `8ac16b5616a185c2a999712cf1b059c0aac13fec`。該 payload 同步 catalog、
+installer 與 plugin 版號及候選文件，納入既有 Desktop／worktree 指引、controller
+及 runner 修補；CLI executor、Core v0.5.0 完整 31 檔與 installer 執行邏輯不變。
+前 21 筆映射完整保留，沒有以驗證 snapshot 作正式 pin。
+
+Mapping 提交保持上述 payload 的 catalog、受管 bytes／modes／inventory 不變。
+Receipt 記錄實際選取的 HEAD，可與 reviewed payload commit 不同。兩個已註冊
+`0.41.0` 來源至新版本及回復，均須包含全部 managed groups；profiles 維持
+明確選用，非受管內容保留。此點時映射不證明已發布、已安裝、已啟用或任意
+runtime 已取得資格；實際 tag 與任何 draft／正式 Release 仍須使用者最後確認。
+
 ## Issue #401: 0.41.0 adapter mapping / 接口維護映射
 
 Issue #401 追加第 21 筆固定來源映射：source/package `0.41.0` 對應已審

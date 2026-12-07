@@ -1,5 +1,9 @@
 # Changelog / 變更紀錄
 
+## 0.41.1 — Desktop 接口與 CI 維護修補
+
+Issue #405 整理 v0.41.0 已發布基準之後的完整修補：#398 改為事件觸發並重查 controller 當前狀態，#400 釐清 worktree attachment 與 cwd，#402 依公開 schema 更新 Desktop 接口指引與來源映射，#404 固定相容 Python 3.12.9 的 ubuntu-24.04 runner。保留 CLI executor、CLI／Desktop 共享契約、Core v0.5.0 及既有安裝與審查保障；不新增技能或擴大 runtime 能力，因此採 patch。來源／封裝準備不代表發布或安裝；正式映射須綁定實際已審 payload commit。範圍、限制及發布前確認見[準備紀錄](docs/releases/v0.41.1-split.md)。
+
 ## 0.41.0 — App Server 任務交辦與關卡維護 / App Server task handoff and gate maintenance
 
 Issue #395 整理 v0.40.0 tag 至來源基準的完整功能範圍：#392 新增有界 App Server start／resume／fork 與明確授權的 workspace-write，#388／#389 保留相同 head 的 CI 結果以避免 Ready 轉換重跑全量測試，#390 精簡重複安裝交易並加入 Linux receipt validator 行為測試，#394 新增不回顯任意值的安全身分診斷。Core 與原有關卡判定保持，未完成的 #385 研究不納入。此為來源／封裝準備，不代表已發行或安裝；正式映射須綁定實際已審 payload commit。[準備紀錄](docs/releases/v0.41.0-split.md) 列出限制與後續驗證。
