@@ -1,5 +1,11 @@
 # Changelog / 變更紀錄
 
+## 0.41.2 — 接口相容性修補 / Runtime compatibility fixes
+
+Issue #407 補 Desktop history project／cursor 約束與 CLI 0.174 approval 繼承說明，保留共享 Core、CLI executors 及兩端薄 adapter 分工。同步測試、接口證據與封裝，準備 patch；來源／封裝不代表發布或安裝，正式 installer mapping 必須綁定真實已審 payload。詳見[準備紀錄](docs/releases/v0.41.2-split.md)。
+
+Correct existing history query and approval guidance without adding a runtime capability. Preserve shared completion and authorization rules, separate CLI/Desktop interfaces, historical notes and fixed Core. This patch preparation does not establish publication, installation or live runtime qualification.
+
 ## 0.41.1 — Desktop 接口與 CI 維護修補
 
 Issue #405 整理 v0.41.0 已發布基準之後的完整修補：#398 改為事件觸發並重查 controller 當前狀態，#400 釐清 worktree attachment 與 cwd，#402 依公開 schema 更新 Desktop 接口指引與來源映射，#404 固定相容 Python 3.12.9 的 ubuntu-24.04 runner。保留 CLI executor、CLI／Desktop 共享契約、Core v0.5.0 及既有安裝與審查保障；不新增技能或擴大 runtime 能力，因此採 patch。來源／封裝準備不代表發布或安裝；正式映射須綁定實際已審 payload commit。範圍、限制及發布前確認見[準備紀錄](docs/releases/v0.41.1-split.md)。

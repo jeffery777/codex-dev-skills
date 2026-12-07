@@ -7,6 +7,16 @@ The adapter uses documented stable non-interactive start/resume forms:
 surface, not a documented stability promise. Check the active executable's
 public help before relying on the selected operation.
 
+CLI 0.174.0 honors configured approvals for new sessions. Resume and fork inherit
+the source approval policy and reviewer independently; an explicit CLI override
+changes the supplied setting. Interactive approval requests are rejected in
+non-interactive exec. This executor already supplies an explicit sandbox and
+`--ask-for-approval never`; retain these controls and check the effective policy
+at the call site. Public help proves parser compatibility, not saved-policy
+inheritance or sandbox enforcement. The separate App Server route sets its own
+`approvalPolicy: never`; do not transfer qualification between these routes.
+See the [upstream change](https://github.com/openai/codex/pull/63515).
+
 The source `workspace` may be the selected local checkout or an existing
 worktree. That placement is independent of the child's mandatory private clone;
 a local preference never removes clone isolation or the clean-source checks.
