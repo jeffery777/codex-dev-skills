@@ -306,7 +306,7 @@ exec "''' + real + '''" "$@"
         prior_directories = sorted(p.relative_to(core_root).as_posix()
                                    for p in core_root.rglob("*") if p.is_dir())
         self.assertEqual(count, len(prior_files))
-        if version in {"0.39.0", "0.40.0", "0.41.0"} and version != target_version:
+        if version in {"0.39.0", "0.40.0", "0.41.0", "0.41.1"} and version != target_version:
             before = self.snapshot()
             refused = self.run_installer("update", "codex-review-workflow", "--source", target_source)
             self.assertNotEqual(0, refused.returncode)
@@ -315,6 +315,8 @@ exec "''' + real + '''" "$@"
         result = self.run_installer("update", "--all", "--source", target_source)
         self.assertEqual(0, result.returncode, result.stderr)
         self.assert_version(target_version)
+        if version == "0.41.1":
+            self.assert_runtime_payload(target_source)
         if sentinel is not None:
             self.assertEqual(b"unmanaged release fixture; preserve\n", sentinel.read_bytes())
             self.assertEqual(0o600, sentinel.stat().st_mode & 0o777)
@@ -345,7 +347,7 @@ exec "''' + real + '''" "$@"
         self.assertNotEqual(0, result.returncode)
         self.assertEqual(before, self.snapshot())
         extra.unlink()  # Remove only this test-owned input to exercise the accepted path.
-        if version in {"0.39.0", "0.40.0", "0.41.0"} and version != target_version:
+        if version in {"0.39.0", "0.40.0", "0.41.0", "0.41.1"} and version != target_version:
             before = self.snapshot()
             refused = self.run_installer("update", "codex-review-workflow", "--source", old_source)
             self.assertNotEqual(0, refused.returncode)
@@ -354,6 +356,8 @@ exec "''' + real + '''" "$@"
         result = self.run_installer("update", "--all", "--source", old_source)
         self.assertEqual(0, result.returncode, result.stderr)
         self.assert_version(version)
+        if version == "0.41.1":
+            self.assert_runtime_payload(old_source)
         if sentinel is not None:
             self.assertEqual(b"unmanaged release fixture; preserve\n", sentinel.read_bytes())
             self.assertEqual(0o600, sentinel.stat().st_mode & 0o777)
@@ -365,6 +369,15 @@ exec "''' + real + '''" "$@"
         self.assertEqual(prior_directories, sorted(p.relative_to(core_root).as_posix()
                                                   for p in core_root.rglob("*") if p.is_dir()))
 
+    def assert_runtime_payload(self, source):
+        for relative, installed in (
+            ("docs/native-runtime-capabilities.md", self.home / ".codex/templates/docs/native-runtime-capabilities.md"),
+            ("skills/cli-session-handoff/references/non-interactive.md", self.home / ".agents/skills/cli-session-handoff/references/non-interactive.md"),
+            ("skills/cli-session-handoff/scripts/cli_session_handoff.py", self.home / ".agents/skills/cli-session-handoff/scripts/cli_session_handoff.py"),
+            ("skills/desktop-thread-delegation/references/observe-handoff.md", self.home / ".agents/skills/desktop-thread-delegation/references/observe-handoff.md"),
+        ):
+            self.assertEqual((source / relative).read_bytes(), installed.read_bytes())
+            self.assertEqual(0o600, installed.stat().st_mode & 0o777)
 
     def test_preexisting_unowned_empty_core_root_is_preserved(self):
         self.seed()
@@ -710,6 +723,53 @@ exec "''' + real + '''" "$@"
         selected, identity = inventory.load_source(source, REGISTRY["catalogs"])
         self.assertEqual(added, selected)
         self.assertEqual(revision, identity["revision"])
+
+    def test_v0412_mapping_preserves_twenty_two_catalogs_and_real_payload(self):
+        revision = "5e1b8e98228968973f5aeaf5a15ab14d98e4e55f"
+        prior = json.loads(subprocess.check_output(
+            ["git", "-C", str(ROOT), "show", f"{revision}:installer/source-catalogs.json"]))
+        self.assertEqual(22, len(prior["catalogs"]))
+        self.assertEqual(prior["catalogs"], REGISTRY["catalogs"][:22])
+        added = REGISTRY["catalogs"][22]
+        self.assertEqual(revision, added["reviewed_revision"])
+        self.assertEqual("0.41.2", added["version"])
+        raw = subprocess.check_output(["git", "-C", str(ROOT), "show", f"{revision}:catalog.yaml"])
+        self.assertEqual(hashlib.sha256(raw).hexdigest(), added["catalog_sha256"])
+        self.assertNotIn(added["catalog_sha256"], [c["catalog_sha256"] for c in prior["catalogs"]])
+        self.assertEqual(prior["catalogs"][-1]["core"], added["core"])
+        source = self.fixed_source(revision)
+        selected, identity = inventory.load_source(source, REGISTRY["catalogs"])
+        self.assertEqual(added, selected)
+        self.assertEqual(revision, identity["revision"])
+
+    def test_v0411_to_current_roundtrip_preserves_payload_core_profiles_and_unmanaged(self):
+        self.assert_core_transition("0.41.1", "8ac16b5616a185c2a999712cf1b059c0aac13fec", 31)
+
+    def test_superseded_v0412_payload_is_rejected_despite_identical_catalog(self):
+        added = REGISTRY["catalogs"][22]
+        old_source = self.fixed_source(added["reviewed_revision"])
+        subprocess.run(["git", "-C", str(old_source), "checkout", "--quiet", "--detach",
+                        "c25a2c7ea30a3f0f1766fa5734d5344be4dbb578"], check=True, capture_output=True)
+        raw = (old_source / "catalog.yaml").read_bytes()
+        self.assertEqual(added["catalog_sha256"], hashlib.sha256(raw).hexdigest())
+        with self.assertRaisesRegex(ValueError, "source payload differs from reviewed catalog"):
+            inventory.load_source(old_source, REGISTRY["catalogs"])
+
+    def test_v0411_to_current_receipt_fault_restores_exact_tree(self):
+        revision = "8ac16b5616a185c2a999712cf1b059c0aac13fec"
+        catalog = next(c for c in REGISTRY["catalogs"] if c["reviewed_revision"] == revision)
+        self.seed("0.41.1", groups=list(catalog["groups"]), snapshot_revision=revision)
+        sibling = self.home / ".agents/skills/unmanaged-v0412-release/notes.txt"
+        sibling.parent.mkdir(parents=True, exist_ok=True)
+        sibling.write_bytes(b"unmanaged release fixture; preserve\n")
+        sibling.chmod(0o600)
+        overrides = self.fake_mv("receipt")
+        before = self.snapshot()
+        result = self.run_installer("update", "--all", overrides=overrides)
+        self.assertNotEqual(0, result.returncode, result.stdout)
+        self.assertIn("injected-receipt", result.stderr, "receipt fault seam was not reached")
+        self.assertEqual(before, self.snapshot())
+        self.assert_version("0.41.1")
 
     def test_v041_release_to_current_roundtrip_preserves_payload_core_profiles_and_unmanaged(self):
         self.assert_core_transition("0.41.0", "3398b4cf3d4b17efb246f9655385fdb067a857c6", 31)

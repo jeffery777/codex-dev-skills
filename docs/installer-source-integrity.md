@@ -1,5 +1,20 @@
 # 固定來源安裝與回復 / Fixed-source installation and recovery
 
+## Issue #407: 0.41.2 接口相容性映射
+
+Issue #407 追加第 23 筆固定來源映射：source/package `0.41.2` 綁定實際已審
+payload commit `5e1b8e98228968973f5aeaf5a15ab14d98e4e55f`。該 payload 補 Desktop history 的
+project／cursor 條件、CLI 0.174 固定 Never config 修補、繼承說明、契約測試與候選配套；共享
+Core v0.5.0 完整 31 檔、App Server executor 與 installer 執行邏輯不變。
+前 22 筆映射保持原值，mapping 不修改最終 A2 的 catalog、受管 bytes／modes／清冊。
+原 A 在登錄前因 D-01 被取代；相同 catalog 的舊 A payload 不符合本映射，必須拒絕。
+
+Receipt 繼續記錄實際選取的 HEAD，與 reviewed payload commit 分開。
+0.41.1 到 0.41.2 及回復須涵蓋全 managed groups、雙向單群組拒絕、profiles
+與非受管資料保留、receipt／payload／Core 核對與代表性 receipt 失敗回復。
+此點時映射不證明發布、安裝、session 載入或 runtime 資格；Tag／Release
+仍保留使用者最後確認，歷史映射與 release notes 不回寫。
+
 ## Issue #405: 0.41.1 維護修補映射
 
 Issue #405 追加第 22 筆固定來源映射：source/package `0.41.1` 綁定實際已審
