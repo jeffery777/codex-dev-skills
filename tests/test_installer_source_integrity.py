@@ -675,6 +675,88 @@ exec "''' + real + '''" "$@"
                 for path, target in payload_paths.items():
                     self.assertEqual((source / path).read_bytes(), target.read_bytes())
 
+    def test_desktop_adapter_mapping_preserves_twenty_catalogs_and_real_payload(self):
+        revision = "ae94d548d64bf44bc8d0abd8896ee3c0229105fc"
+        prior = json.loads(subprocess.check_output(
+            ["git", "-C", str(ROOT), "show", f"{revision}:installer/source-catalogs.json"]))
+        self.assertEqual(20, len(prior["catalogs"]))
+        self.assertEqual(prior["catalogs"], REGISTRY["catalogs"][:20])
+        added = REGISTRY["catalogs"][20]
+        self.assertEqual(revision, added["reviewed_revision"])
+        self.assertEqual("0.41.0", added["version"])
+        raw = subprocess.check_output(["git", "-C", str(ROOT), "show", f"{revision}:catalog.yaml"])
+        self.assertEqual(hashlib.sha256(raw).hexdigest(), added["catalog_sha256"])
+        self.assertNotIn(added["catalog_sha256"], [c["catalog_sha256"] for c in prior["catalogs"]])
+        self.assertEqual(prior["catalogs"][-1]["core"], added["core"])
+        source = self.fixed_source(revision)
+        selected, identity = inventory.load_source(source, REGISTRY["catalogs"])
+        self.assertEqual(added, selected)
+        self.assertEqual(revision, identity["revision"])
+
+    def test_current_source_identity_records_actual_head_separately_from_reviewed_payload(self):
+        selected, identity = inventory.load_source(ROOT, REGISTRY["catalogs"])
+        actual_head = subprocess.check_output(["git", "-C", str(ROOT), "rev-parse", "HEAD"]).decode().strip()
+        self.assertEqual(actual_head, identity["revision"])
+        self.assertEqual(CURRENT_CATALOG_DIGEST, identity["catalog_sha256"])
+        self.assertEqual(CURRENT_CATALOGS[0]["reviewed_revision"], selected["reviewed_revision"])
+
+    def test_v041_adapter_roundtrip_requires_all_preserves_profiles_and_unmanaged_data(self):
+        old_revision = "3398b4cf3d4b17efb246f9655385fdb067a857c6"
+        new_revision = "ae94d548d64bf44bc8d0abd8896ee3c0229105fc"
+        old = next(c for c in REGISTRY["catalogs"] if c["reviewed_revision"] == old_revision)
+        new = next(c for c in REGISTRY["catalogs"] if c["reviewed_revision"] == new_revision)
+        self.assertEqual(old["version"], new["version"])
+        prior = self.seed("0.41.0", groups=list(old["groups"]), snapshot_revision=old_revision)
+        old_source = self.case / f"source-{old_revision}"
+        new_source = self.fixed_source(new_revision)
+        template_root = self.home / ".codex/templates"
+        protected_roots = [template_root / "orchestration/core", self.home / ".codex/agents"]
+        core_lock = template_root / "orchestration/core.lock.json"
+        sibling = self.home / ".agents/skills/unmanaged-adapter/notes.txt"
+        sibling.parent.mkdir(parents=True)
+        sibling.write_bytes(b"preserve unrelated adapter data\n")
+        sibling.chmod(0o600)
+
+        def protected_snapshot():
+            paths = [core_lock]
+            for root in protected_roots:
+                paths.extend([root, *root.rglob("*")])
+            return {path.relative_to(self.home).as_posix():
+                    (path.lstat().st_mode, path.read_bytes() if path.is_file() else None)
+                    for path in paths}
+
+        protected = protected_snapshot()
+        payload_paths = {
+            "docs/native-runtime-capabilities.md": template_root / "docs/native-runtime-capabilities.md",
+            "skills/desktop-project-delivery/references/current-worktree.md":
+                self.home / ".agents/skills/desktop-project-delivery/references/current-worktree.md",
+            "skills/desktop-thread-delegation/references/create-fork.md":
+                self.home / ".agents/skills/desktop-thread-delegation/references/create-fork.md",
+            "skills/desktop-thread-delegation/references/observe-handoff.md":
+                self.home / ".agents/skills/desktop-thread-delegation/references/observe-handoff.md",
+        }
+        for source, catalog in ((new_source, new), (old_source, old)):
+            with self.subTest(revision=catalog["reviewed_revision"]):
+                before = self.snapshot()
+                refused = self.run_installer("update", "shared-review-gates", "--source", source)
+                self.assertNotEqual(0, refused.returncode)
+                self.assertIn("requires all managed groups", refused.stderr)
+                self.assertEqual(before, self.snapshot())
+                result = self.run_installer("update", "--all", "--source", source)
+                self.assertEqual(0, result.returncode, result.stderr)
+                self.assert_version("0.41.0")
+                receipt = json.loads(self.receipt.read_text())
+                self.assertEqual(catalog["catalog_sha256"], receipt["source"]["catalog_sha256"])
+                self.assertEqual(catalog["reviewed_revision"], receipt["source"]["revision"])
+                self.assertEqual(prior["groups"], receipt["groups"])
+                self.assertIn("codex-agent-profiles", receipt["groups"])
+                self.assertEqual(prior["source"]["core"], receipt["source"]["core"])
+                self.assertEqual(protected, protected_snapshot())
+                self.assertEqual(b"preserve unrelated adapter data\n", sibling.read_bytes())
+                self.assertEqual(0o600, sibling.stat().st_mode & 0o777)
+                for path, target in payload_paths.items():
+                    self.assertEqual((source / path).read_bytes(), target.read_bytes())
+
     def test_upgrade_repeat_and_downgrade_reconcile_all_files_and_core(self):
         self.seed()
         sibling = self.home / ".agents/skills/unmanaged/notes.txt"

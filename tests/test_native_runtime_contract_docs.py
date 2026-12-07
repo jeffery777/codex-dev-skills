@@ -509,7 +509,11 @@ class NativeRuntimeContractDocsTests(unittest.TestCase):
             "`sourceRoot`",
             "detached HEAD",
             "`allowAsync: true`",
-            "`list_artifacts`",
+            "`list_attachments({})`",
+            "`attachments`",
+            "舊 host 可能僅回 PR",
+            "工作樹不存在、沒有 owner 或可以重建",
+            "工具接受範圍不等於使用者授權",
             "`attach_worktree`",
             "unrelated chat",
             "後續回合的 cwd",
@@ -535,6 +539,33 @@ class NativeRuntimeContractDocsTests(unittest.TestCase):
         self.assertNotIn("current-worktree.md", thread_entry)
         self.assertIn("不新增共享任務模式", entry)
         self.assertIn("CLI 依其 Git／shell 路徑處理", body)
+
+    def test_desktop_cloud_targets_require_current_schema_support(self) -> None:
+        for path in (
+            "skills/desktop-thread-delegation/references/create-fork.md",
+            "docs/native-runtime-capabilities.md",
+            "docs/runtime-adapter-v2.md",
+        ):
+            body = read(path)
+            with self.subTest(path=path):
+                self.assertIn("schema accepts only `project` and `projectless`", " ".join(body.split()))
+                self.assertIn("alone does not establish cloud creation support", body)
+                self.assertIn("not a substituted destination", body)
+                self.assertNotIn("`project`, `projectless`, `codexCloud`, or `chatgptWorkCloud` union", body)
+
+    def test_desktop_history_listing_keeps_query_and_sidebar_boundaries(self) -> None:
+        for path in (
+            "skills/desktop-thread-delegation/references/observe-handoff.md",
+            "docs/native-runtime-capabilities.md",
+            "docs/runtime-adapter-v2.md",
+        ):
+            body = " ".join(read(path).split())
+            with self.subTest(path=path):
+                for marker in ('mode: "recent"', 'mode: "history"', "`source`", "`archived`",
+                               "`hostId` only for Codex", "`threads` and `nextCursor`",
+                               "same source, host, and archived", "empty page", "no cursor remains",
+                               "current sidebar membership", "complete-list reorder evidence"):
+                    self.assertIn(marker, body)
 
     def test_cli_dashboard_deletion_keeps_separate_manual_authority(self) -> None:
         body = read("skills/cli-session-handoff/references/dashboard-queue.md")
@@ -918,7 +949,6 @@ class NativeRuntimeContractDocsTests(unittest.TestCase):
         for expected in (
             "chatgptWorkCloud",
             "projectless.directoryName",
-            "chatgptWorkCloud.projectId",
             "isGitRepository",
             "get_handoff_status",
             "Cloud handoff is unsupported",
@@ -941,13 +971,7 @@ class NativeRuntimeContractDocsTests(unittest.TestCase):
             combined,
             re.compile(r"`clientThreadId` is not a `threadId`"),
         )
-        self.assertRegex(
-            combined,
-            re.compile(
-                r"cloud target(?:s)? may\s+carry\s+`chatgptWorkCloud\.projectId`",
-                re.IGNORECASE,
-            ),
-        )
+        self.assertIn("Cloud fields are valid only when the active schema exposes them", " ".join(combined.split()))
         self.assertRegex(
             combined,
             re.compile(
