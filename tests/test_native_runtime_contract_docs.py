@@ -563,9 +563,31 @@ class NativeRuntimeContractDocsTests(unittest.TestCase):
             with self.subTest(path=path):
                 for marker in ('mode: "recent"', 'mode: "history"', "`source`", "`archived`",
                                "`hostId` only for Codex", "`threads` and `nextCursor`",
-                               "same source, host, and archived", "empty page", "no cursor remains",
-                               "current sidebar membership", "complete-list reorder evidence"):
+                               "same source, host, project, and archived", "empty page", "no cursor remains",
+                               "current sidebar membership", "complete-list reorder evidence",
+                               "`projectId` filters active ChatGPT history only",
+                               '`source: "chatgpt"`, and `archived: false`',
+                               "private project ID returned by `list_projects`",
+                               "Omit it for Codex, recent, and archived queries",
+                               "Keep project IDs private",
+                               "omit `cursor` and start from the first page"):
                     self.assertIn(marker, body)
+
+    def test_cli_0174_approval_guidance_preserves_explicit_executor_controls(self) -> None:
+        body = " ".join(read("skills/cli-session-handoff/references/non-interactive.md").split())
+        for marker in (
+            "Resume and fork inherit the source approval policy and reviewer independently",
+            "Interactive approval requests are rejected",
+            "The executor uses the fixed config argument",
+            'approval_policy="never"',
+            "is not forwarded to exec in this version",
+            "Do not add caller-controlled config",
+            "overrides can persist in the resulting session",
+            "not saved-policy inheritance or sandbox enforcement",
+            "do not transfer qualification between these routes",
+        ):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, body)
 
     def test_cli_dashboard_deletion_keeps_separate_manual_authority(self) -> None:
         body = read("skills/cli-session-handoff/references/dashboard-queue.md")

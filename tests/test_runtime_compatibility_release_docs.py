@@ -324,6 +324,21 @@ class RuntimeCompatibilityReleaseDocsTests(unittest.TestCase):
         self.assertIn(evidence_path, read("docs/release-notes-v0.17.0.md"))
         self.assertIn(evidence_path, read("docs/roadmap.md"))
 
+    def test_v0412_runtime_evidence_keeps_entrypoints_and_release_roles(self) -> None:
+        evidence_path = "docs/codex-runtime-compatibility-evidence-2026-12-07.md"
+        evidence = read(evidence_path)
+        for marker in ("0.174.0", "26.1201.41126", "33981", "0.174.0-alpha.17",
+                       "up_to_date", "NOT_RUN", "尚未完成 B 時不稱", "install-ready", "0.41.2"):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, evidence)
+        self.assertIn(pathlib.Path(evidence_path).name, read("docs/runtime-compatibility.md"))
+        notes = read("docs/releases/v0.41.2-split.md")
+        for marker in ("release candidate for Issue #407", "not publication evidence",
+                       "第 23 筆", "前 22 筆", "B 不改 A2 的受管 payload",
+                       "最後確認", "歷史 release notes"):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, notes)
+
     def test_package_local_plugin_manifest_uses_current_version(self) -> None:
         manifest = json.loads(
             read("plugin/codex-dev-skills/.codex-plugin/plugin.json")

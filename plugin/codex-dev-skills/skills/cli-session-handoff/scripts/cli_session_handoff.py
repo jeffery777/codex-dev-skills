@@ -1299,8 +1299,9 @@ def build_argv(
         str(request.executable),
         "--sandbox",
         request.sandbox,
-        "--ask-for-approval",
-        "never",
+        # Root TUI --ask-for-approval is not forwarded to exec in CLI 0.174.
+        "-c",
+        'approval_policy="never"',
         "-c",
         SHELL_ENVIRONMENT_CONFIG[0],
         "-c",
