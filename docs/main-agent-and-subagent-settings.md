@@ -31,6 +31,12 @@ and [model controls](https://learn.chatgpt.com/docs/models).
 
 ## Adoption
 
+The [recommended filesystem installation](../README.md#filesystem-installer)
+for daily work, `--native`, leaves model and reasoning settings unchanged.
+It does not install the optional `codex-agent-profiles` group. Existing profiles
+remain in place during a same-version update. Check the active role before
+you rely on a specific model or reasoning effort.
+
 Read and merge the example's three keys into the intended configuration layer;
 do not overwrite an existing file or copy secrets and machine-local settings
 into this repository. The installer does not install this example or change

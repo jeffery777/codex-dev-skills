@@ -111,9 +111,9 @@ sidebar organization action; it is not a task creation or navigation adapter.
 ## Runtime Entry Boundary
 
 Codex CLI enters shared skills directly. In either runtime, start with the
-current task and use native subagents for bounded work. The filesystem
-[shared installation](../README.md#filesystem-installer) includes review and
-delivery with `--native`. No separate session adapter is needed for that work.
+current task and use native subagents for bounded work. For daily work, we recommend
+[`--native` for new filesystem installations](../README.md#filesystem-installer).
+It includes review, delivery and shared gates. No separate session adapter is needed for that work.
 
 For a separate authorized session, use the relevant adapter in the table above.
 Check the [live capability contract](native-runtime-capabilities.md#thread-capability-discovery)

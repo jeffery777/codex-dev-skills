@@ -38,7 +38,12 @@ Use `list` first when the group name is uncertain:
 ./install.sh list
 ```
 
-Install one group at a time when you want the smallest write:
+For a new filesystem installation, we recommend `./install.sh install --native`
+for daily review and delivery in one CLI or Desktop task. This selects three
+groups. The [installation guide](../README.md#installation) lists the optional
+session adapters and role profiles. Use one distribution per profile.
+
+To install a single group and its dependencies, choose one command below.
 
 ```bash
 ./install.sh install shared-review-gates
@@ -47,7 +52,8 @@ Install one group at a time when you want the smallest write:
 ./install.sh install codex-cli-session-handoff
 ```
 
-`./install.sh install --all` installs every group, including Desktop-only workflows.
+`./install.sh install --all` installs all standard groups, including Desktop-only workflows.
+It does not install `codex-agent-profiles` for the first time.
 Use it only when that broader scope is intentional.
 
 If install fails with an unknown group error, re-run `./install.sh list` and choose one of the listed group names.
@@ -87,7 +93,9 @@ Use `diff` before update when you need to see whether installed files differ fro
 ./install.sh diff --all
 ```
 
-`./install.sh diff --all` checks every group, including Desktop-only workflows.
+`./install.sh diff --all` checks the standard groups, including Desktop workflows.
+Use `./install.sh diff codex-agent-profiles` to check optional profiles separately.
+
 Use a single-group diff first when you are trying to understand one workflow area.
 
 If diff reports a missing installed skill or template, install or update the relevant group instead of forcing a broad update.
@@ -103,6 +111,14 @@ missing, the installed artifact is reported missing first. None of these results
 proves that a runtime's native tools are available or unavailable.
 Custom-target opt-in and symlink/path checks still apply to inspection. Read
 permission errors remain errors; comparison does not repair permissions.
+
+### Why are my session adapters still installed?
+
+`./install.sh diff --native` compares only shared gates, review and delivery.
+At the same version, `./install.sh update --native` keeps other installed groups.
+Switching from `--all` does not remove them. For a version change, include
+every managed group. Do not combine `--native` with another selector or use
+it with `uninstall`.
 
 ### Linux UID Namespaces
 

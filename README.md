@@ -118,7 +118,8 @@ Desktop 使用 repository marketplace source。安裝後開新 chat/session；�
 
 ### Filesystem installer
 
-在 CLI 或 Desktop 的目前任務內用原生子代理開發、審查與交付，可選：
+日常開發若在同一個 CLI 或 Desktop 任務內完成實作、審查與交付，
+**首次使用檔案安裝時，建議選 `--native`**。需要分工時，優先使用當次可用的原生子代理。
 
 ```bash
 ./install.sh install --native
@@ -136,9 +137,11 @@ Desktop 使用 repository marketplace source。安裝後開新 chat/session；�
 | Desktop 獨立話題、工作樹或側邊欄控制 | 另選 `desktop-delivery-workflow`，會帶入 CLI 備援及舊別名 |
 | 固定子角色與推理深度 | 明確選裝 `codex-agent-profiles`，不含於 `--native` 或 `--all` |
 
-先用 `./install.sh diff --native` 比對，再用 `./install.sh update --native` 更新。
-同版保留既有群組。跨版須涵蓋所有受管群組，若有其他群組，先確認
-`--all` 的範圍。不可混用選擇器，也不支援 `uninstall --native`。
+已有安裝時，先用 `./install.sh status` 核對目標，再用 `./install.sh diff --native`
+比對這三個群組。確認範圍後才執行 `./install.sh update --native`。
+同版更新會保留其他群組，從 `--all` 改用 `--native` 不會移除已裝的技能。
+跨版更新須涵蓋所有受管群組，若有其他群組，先確認 `--all` 的範圍。
+不可混用選擇器，也不支援 `uninstall --native`。
 [選擇依據與模型對照](docs/plans/issue-413-native-delegation.md)。
 
 安裝 profiles 會寫入 runtime TOMLs，須先 preflight、再讀回身分；不會啟用 candidate routing，
@@ -378,13 +381,18 @@ boundary. Manual selection remains available, for example
 `Use code-review on the current working tree.` Selection grants no additional
 edit, delegation or external-write authority.
 
-For native subagents in the current CLI or Desktop task, run
-`./install.sh install --native`. This selects `codex-review-workflow`,
+For a new filesystem installation, we recommend `./install.sh install --native`
+for everyday development, review and delivery in one CLI or Desktop task.
+Use native subagents when available for bounded work. The command selects `codex-review-workflow`,
 `codex-delivery-workflow` and `shared-review-gates` in one transaction.
 Delivery alone includes gates without review primitives. This selection grants
-no tools, isolation or reviewer qualification. Use `diff --native` before
-`update --native`. Same-version operations retain existing groups. Cross-version
-updates must cover all managed groups. Check the scope of `--all` first.
+no tools, isolation or reviewer qualification.
+
+For an existing installation, check the target with `./install.sh status`.
+Inspect the three groups with `./install.sh diff --native` before you run
+`./install.sh update --native`. A same-version update keeps other groups,
+including skills previously installed with `--all`. Cross-version updates must
+cover all managed groups. Check the scope of `--all` if you have other groups.
 Do not combine selectors. Uninstall requires an existing group or `--all`.
 
 Choose `codex-cli-session-handoff` separately for independent sessions.
