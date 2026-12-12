@@ -113,6 +113,42 @@ class PublicHelpContractTests(unittest.TestCase):
             which.assert_not_called()
 
 
+class JsonlFinalAnswerTests(unittest.TestCase):
+    def test_phase_and_legacy_message_combinations(self) -> None:
+        def message(text, **extra):
+            return {"type": "item.completed", "item": {"type": "agent_message", "text": text, **extra}}
+
+        progress = message("working", phase="commentary")
+        final = message("done", phase="final_answer")
+        legacy = message("legacy")
+        cases = (
+            ("progress only", [progress], False),
+            ("final only", [final], True),
+            ("progress and final", [progress, final], True),
+            ("legacy", [legacy], True),
+            ("legacy empty preserved", [message("")], True),
+            ("legacy then progress", [legacy, progress], False),
+            ("progress then legacy", [progress, legacy], False),
+            ("legacy and final", [legacy, final], True),
+            ("final and legacy", [final, legacy], True),
+            ("blank final", [message(" \n ", phase="final_answer")], False),
+            ("blank final with legacy", [legacy, message(" ", phase="final_answer")], False),
+            ("invalid phased text", [legacy, message(None, phase="final_answer")], False),
+            ("unknown phase", [legacy, message("other", phase=None)], False),
+        )
+        request = types.SimpleNamespace(operation="start", session_id=None)
+        for name, messages, accepted in cases:
+            with self.subTest(case=name):
+                events = [{"type": "thread.started", "thread_id": SESSION_ID}, *messages, {"type": "turn.completed"}]
+                raw = "\n".join(json.dumps(event) for event in events).encode()
+                if accepted:
+                    self.assertEqual(SESSION_ID, handoff._parse_jsonl(raw, request)[0])
+                else:
+                    with self.assertRaises(handoff.HandoffValidationError) as caught:
+                        handoff._parse_jsonl(raw, request)
+                    self.assertEqual("missing_final_summary", caught.exception.failure_class)
+
+
 class ProcessInventoryContractTests(unittest.TestCase):
     def list_children(self, count: int, number: int, *, exists: bool = True) -> set[int]:
         def call(parent, buffer, size):
