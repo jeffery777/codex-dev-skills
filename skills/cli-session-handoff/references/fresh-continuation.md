@@ -8,6 +8,13 @@ This phase supports only clean-worktree, non-interactive CLI execution for
 the same repository and objective. Start a new `codex exec --json` session;
 do not resume or fork conversation history.
 
+For a task-boundary handoff, require the `fresh-orchestrator` route.
+For `independent-session-worker`, compose a bounded task brief and use
+`start` without `continuity_assessment`. The worker reports to the current
+owner. Never pass a worker assessment to `fresh-continuation`.
+The successor must validate the checkpoint and assigned scope read-only before
+acceptance. The parent retains integration for an isolated clone.
+
 Append the canonical checkpoint as data with its SHA-256 and stable rollover
 ID. Require one destination writer, confirmed source stop-writing, material
 progress evidence, exact replay no-op, and no recursive handoff. The executor

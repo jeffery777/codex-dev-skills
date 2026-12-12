@@ -15,7 +15,7 @@ class ContextContinuityEvalTests(unittest.TestCase):
     def test_suite_covers_negative_paths_and_end_to_end_comparison(self):
         report = runner.evaluate()
         self.assertEqual("passed", report["status"])
-        self.assertEqual(9, report["metrics"]["total_cases"])
+        self.assertEqual(14, report["metrics"]["total_cases"])
         self.assertEqual(1.0, report["metrics"]["task_success_rate"])
         self.assertTrue(report["metrics"]["comparison_qualified"])
         self.assertFalse(report["release_evidence_qualified"])

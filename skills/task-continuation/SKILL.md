@@ -51,7 +51,12 @@ distinct operations and must never be substituted silently.
    Missing originals leave claims unverified. Context slimming is not deletion;
    absent retention policy/period means retain and mark pending.
 4. Select the smallest ready task that advances the bounded objective without expanding scope.
-5. Choose the recommended execution mode:
+5. Before dispatch and after task acceptance, reassess the next authorized
+   packet using the shared context policy. Check `task_boundary` and map
+   `execution_mode` to a supported route. A session worker reports to the
+   original coordinator. A fresh successor verifies the checkpoint against
+   live sources and records acceptance before taking sole ownership. Stop
+   dispatch when no ready packet remains. Choose the recommended execution mode:
    - `continue-current-session`
    - `new-session-prompt`
    - `shared-subagent`

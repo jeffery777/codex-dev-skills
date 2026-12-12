@@ -47,6 +47,9 @@ Usage:
   ./install.sh install --native
   ./install.sh update --native
   ./install.sh diff --native
+  ./install.sh install --orchestrated
+  ./install.sh update --orchestrated
+  ./install.sh diff --orchestrated
   ./install.sh install --all
   ./install.sh update <group>
   ./install.sh update --all
@@ -61,6 +64,9 @@ Usage:
 
 --native selects shared review gates, review and delivery for CLI or Desktop.
 It does not select session adapters, Desktop aliases or custom agent profiles.
+--orchestrated selects review and Desktop delivery with their dependencies,
+including CLI handoff and Desktop aliases. It grants no runtime permissions.
+Neither selector installs new custom agent profiles or supports uninstall.
 Existing managed groups remain installed. Do not combine selectors.
 
 Groups:
@@ -1084,6 +1090,8 @@ expand_groups() {
     requested="$(default_groups | tr '\n' ' ')"
   elif [[ "$requested" == "--native" ]]; then
     requested="codex-review-workflow codex-delivery-workflow"
+  elif [[ "$requested" == "--orchestrated" ]]; then
+    requested="codex-review-workflow desktop-delivery-workflow"
   fi
   for group in $requested; do
     ensure_group "$group"
@@ -2487,6 +2495,7 @@ uninstall_group() {
 cmd_list() {
   local group
   printf '%s\n' 'Use install, update or diff --native for shared review and delivery without session adapters or custom profiles.'
+  printf '%s\n' 'Use install, update or diff --orchestrated to include CLI handoff and Desktop workflows without new custom profiles.'
   printf 'codex-dev-skills groups:\n\n'
   for group in $(all_groups); do
     printf '  %s\n    %s\n' "$group" "$(group_description "$group")"
@@ -2553,7 +2562,7 @@ cmd_uninstall() {
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --all) requested="--all"; shift ;;
-      --native) die "--native is not an uninstall selector" ;;
+      --native|--orchestrated) die "$1 is not an uninstall selector" ;;
       --yes) yes=1; shift ;;
       --source) [[ $# -ge 2 ]] || die "Missing --source path"; SOURCE_DIR="$2"; shift 2 ;;
       --previous-source) [[ $# -ge 2 ]] || die "Missing --previous-source path"; PREVIOUS_SOURCE_DIR="$2"; shift 2 ;;
@@ -2577,8 +2586,18 @@ cmd_uninstall() {
   fi
 }
 
+check_workflow_selectors() {
+  local selector
+  [[ "$#" -gt 1 ]] || return 0
+  for selector in "$@"; do
+    case "$selector" in
+      --native|--orchestrated) die "$selector cannot be combined with another selector" ;;
+    esac
+  done
+}
+
 main() {
-  local cmd="${1:-}" requested="" force=0 group transaction_status=0 selectors=0
+  local cmd="${1:-}" requested="" force=0 selectors=0
   [[ -n "$cmd" ]] || { usage; exit 1; }
   shift || true
 
@@ -2598,20 +2617,14 @@ main() {
           --previous-source) [[ $# -ge 2 ]] || die "Missing --previous-source path"; PREVIOUS_SOURCE_DIR="$2"; shift 2 ;;
           *)
             selectors=$((selectors + 1))
-            if [[ "$selectors" -gt 1 && ( "$requested" == "--native" || "$1" == "--native" ) ]]; then
-              die "--native cannot be combined with another selector"
-            fi
+            if [[ "$selectors" -gt 1 ]]; then check_workflow_selectors "$requested" "$1"; fi
             requested="$1"; shift ;;
         esac
       done
       [[ -n "$requested" ]] || die "Usage: ./install.sh $cmd <group> [--source path] [--previous-source path]" ;;
     diff)
       [[ -n "${1:-}" ]] || die "Usage: ./install.sh diff <group>"
-      for group in "$@"; do
-        if [[ "$group" == "--native" && "$#" -ne 1 ]]; then
-          die "--native cannot be combined with another selector"
-        fi
-      done
+      check_workflow_selectors "$@"
       requested="$1" ;;
     uninstall) : ;;
     *) usage; die "Unknown command: $cmd" ;;

@@ -7,6 +7,10 @@ context evidence otherwise calls for assessment or ownership rollover. Follow
 after filesystem installation.
 
 Context continuity follows the shared policy above.
+Before starting a task and after acceptance, check the next authorized
+packet with `task_boundary`. Use `execution_mode` to distinguish a session
+worker from a new coordinator. Follow the policy for dispatch and verified
+acceptance. No ready work means no new session.
 After two unfinished review/fix rounds by default, or another configured
 positive threshold, run `loopctl.py context-health` with the installed
 `context-continuity.template.yaml` when executable evidence is needed. The

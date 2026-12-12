@@ -112,6 +112,14 @@ proves that a runtime's native tools are available or unavailable.
 Custom-target opt-in and symlink/path checks still apply to inspection. Read
 permission errors remain errors; comparison does not repair permissions.
 
+### Why did the Orchestrator stay in the same session?
+
+Check [the assessment](context-continuity.md) and the active runtime.
+`./install.sh diff --orchestrated` checks the five workflow groups. Installing
+them does not grant permission to create a thread or message another session.
+Missing measurements, a dirty checkout or an unavailable control can keep
+the work here. If dispatch is uncertain, check the original request first.
+
 ### Why are my session adapters still installed?
 
 `./install.sh diff --native` compares only shared gates, review and delivery.

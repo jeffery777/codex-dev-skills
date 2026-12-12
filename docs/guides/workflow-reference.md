@@ -203,7 +203,11 @@ filesystem installation. Skip it if this profile already uses the plugin.
 ./install.sh install --native
 ```
 
-This includes review, delivery and shared gates. Use the next two examples
+For long projects that need separate sessions, choose
+`./install.sh install --orchestrated` instead. See
+[task boundaries and handoff](../context-continuity.md).
+
+The `--native` selection includes review, delivery and shared gates. Use the next two examples
 as alternatives if you only need one workflow. Delivery alone omits the
 review skills. See the [installation guide](../../README.md#installation)
 for optional adapters and role profiles.

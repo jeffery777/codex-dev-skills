@@ -4,6 +4,71 @@ This guide defines the public `loop-context-continuity/v1` contract introduced
 for Issue #165. It is additive to the existing loop ledger and does not migrate
 or reinterpret existing V1/V2 ledger events.
 
+## 長期專案如何接棒
+
+使用檔案安裝時，單一話題可選 `--native`。需要獨立 CLI 或 Desktop 話題的長期專案，
+可選 [`--orchestrated`](../README.md#installation)。已使用 Plugin 的設定檔無須重複安裝。
+兩種方式都由協調者在任務開始前與驗收後評估，沒有背景監控程式。
+
+1. 從計畫、Git 和驗收結果找出同一目標內已就緒的下一項工作。若已完成，結束交付。
+   若有待決事項，保留待辦狀態，不從其他 Issue 補工作。
+2. 核對當次可見的上下文資訊。無法取得時填 `null`，不要猜剩餘百分比。
+   結合重複讀取、過時假設及下一項工作需要的資料量判斷。
+3. 小幅延續留在原話題。大量且可分開的調查交給子代理。需要獨立生命週期的工作
+   才使用獨立工作階段，由原協調者整合。只有整個後續目標要接棒時才準備全新話題。
+4. 交接前核對成本及品質比較、授權、工具、工作目錄、穩定識別碼與防重送紀錄。
+   缺少實測比較時，先在原話題重讀可靠來源。不要為了通過判斷填入範例數字。
+5. 原協調者停止寫入。新話題只接收交接紀錄、必要來源及授權範圍，先唯讀核對
+   專案、分支、提交、工作目錄與責任。記錄接收端 ID、摘要值、版本及下一項工作，
+   確認後才接手。排隊不等於接手。結果不明時先查原請求，不能重送或逕自恢復寫入。
+
+Desktop 另開話題需使用者明確要求，向其他話題傳訊需明確許可。核對既有授權是否涵蓋
+這次動作。CLI 隔離執行仍由原協調者核對並整合，不能把發布權交給子工作。
+缺少可用接口時留在原話題，或提供可貼入新話題的交接內容。
+
+## Task boundaries
+
+The Orchestrator checks the plan and evidence before each task and after
+acceptance. There is no background monitor. For long projects with separate
+sessions, use [`--orchestrated`](../README.md#installation) or the plugin,
+one distribution per profile. Add this block to a completed assessment
+when the next authorized packet is ready. Replace the example values.
+
+```yaml
+task_boundary:
+  event: after-task
+  next_task:
+    objective_id: issue-123
+    packet: Review the migration against the acceptance tests
+    ready: true
+    kind: integrated
+    context_demand: large
+```
+
+Use `before-task` or `after-task` with the same top-level objective ID.
+Match `packet` to `checkpoint.next_packet` when present. Use `next_task: null`
+at completion or `ready: false` for pending work. Both suppress dispatch.
+Unknown pressure is `signals.compaction_or_token_pressure: null` only in
+boundary mode. Never infer a percentage from conversation length.
+Without the block, existing inputs and the five decisions retain their meaning.
+
+| Next task | How to use the additional `execution_mode` |
+| --- | --- |
+| `integrated` | Keep small related work here. Large demand with observed pressure can trigger a fresh assessment before any review round. Unknown benefit means reground here. |
+| `independent` | For disjoint work with high noise or large demand under pressure, use `shared-subagent`. |
+| `independent-session` | Use `independent-session-worker` only for a disjoint packet that needs a separate lifetime. The parent owns acceptance. Use a clean supported non-interactive route, without a transfer checkpoint. |
+
+For a worker, compose a bounded brief from verified sources. Check user
+authority for the exact target and operation. Start a normal CLI task without
+`continuity_assessment` or use an explicitly requested Desktop creation.
+Sending to another thread requires explicit user permission. Never retry an
+uncertain dispatch before checking the original request. For a successor,
+use `fresh-orchestrator` with a verified checkpoint. Record the destination ID,
+digest, revision and next packet after read-only acceptance. A queued task
+does not transfer ownership. Isolated CLI work still requires parent integration.
+For a gate, unavailable route or replay, follow the
+[shared policy](../policies/context-continuity-policy.md) before any action.
+
 ## Quick Assessment
 
 Copy the installed template, replace every placeholder with current repository
@@ -24,10 +89,10 @@ threshold only starts assessment. Output always reports
 
 | Decision | Required evidence |
 | --- | --- |
-| Continue | Context is healthy, the threshold is not reached, or only token/compaction pressure is present. |
+| Continue | Context is healthy, no trigger is reached, or only token/compaction pressure is present. |
 | Reground | Durable sources can be reread but the checkpoint, exclusive transfer, source stop-writing, safe runtime path, or measured benefit is incomplete. |
 | Delegate | The high-noise packet is independent and has disjoint ownership; the current delivery owner retains integration. |
-| Prepare fresh rollover | Same repository/objective, complete checkpoint, clean supported automatic path, source stopped, destination unique, progress since prior rollover, and non-conflicting rollover identity. |
+| Prepare fresh rollover | Same repository/objective, complete checkpoint, qualified measured comparison, clean supported automatic path, source stopped, destination unique, progress since prior rollover, and non-conflicting rollover identity. |
 | Human gate | Product/source ambiguity, material risk, conflicting rollover ID, or repeat rollover without progress. |
 
 The checkpoint digest is computed from canonical UTF-8 JSON with sorted keys.

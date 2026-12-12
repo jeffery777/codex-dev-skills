@@ -83,7 +83,9 @@ def evaluate(suite_path: pathlib.Path = DEFAULT_SUITE) -> dict[str, Any]:
             "runtime_action_performed": result["runtime_action_performed"],
             "task_created": result["task_created"],
         }
-        passed = all(actual.get(key) == expected for key, expected in case["expect"].items())
+        if "execution_mode" in result:
+            actual["execution_mode"] = result["execution_mode"]
+        passed = all(key in actual and actual[key] == expected for key, expected in case["expect"].items())
         if actual["runtime_action_performed"] or actual["task_created"]:
             passed = False
         results.append({"id": case_id, "status": "passed" if passed else "failed", "actual": actual})

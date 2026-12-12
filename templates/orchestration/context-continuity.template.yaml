@@ -5,11 +5,22 @@ repository_id: "<canonical-host/owner/repository>"
 review_fix:
   completed_rounds: 2
   assessment_trigger_rounds: 2
+# Optional. Omit this entire block to use only the review/fix threshold.
+# Set next_task to null if no work remains. A ready packet must be in scope.
+# Check authorization separately before starting or messaging any session.
+# task_boundary:
+#   event: "after-task"  # before-task | after-task
+#   next_task:
+#     objective_id: "<same-objective-id>"
+#     packet: "<smallest-next-packet>"  # Match checkpoint.next_packet if present.
+#     ready: true
+#     kind: "integrated"  # integrated | independent | independent-session
+#     context_demand: "large"  # small | large
 signals:
   stale_findings: 0
   repeated_reads: 0
   phase_boundary: false
-  compaction_or_token_pressure: false
+  compaction_or_token_pressure: false  # With task_boundary, use null if unknown.
   independent_high_noise_packet: false
   current_context_can_reground: true
   human_gate_required: false
@@ -71,6 +82,6 @@ comparison:
     handoff_bootstrap_tokens: 0
     quality_score: null
 
-# `loopctl.py context-health` is read-only. A two-round threshold triggers this
-# assessment only; it cannot create a task or authorize rollover. Graph output
-# is advisory and never controls task creation, writer ownership, or completion.
+# `loopctl.py context-health` is read-only. Neither a threshold nor a task
+# boundary creates a task or authorizes rollover. Graph output is advisory
+# and never controls task creation, writer ownership, or completion.
