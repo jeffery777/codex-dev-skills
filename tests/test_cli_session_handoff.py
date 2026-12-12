@@ -1640,6 +1640,44 @@ class CliSessionHandoffTests(unittest.TestCase):
             response["result"]["destination_writer_runtime_id"],
         )
 
+    def test_task_boundary_routes_worker_separately_from_successor(self) -> None:
+        assessment = self.continuity_assessment()
+        assessment["review_fix"]["completed_rounds"] = 0
+        assessment["task_boundary"] = {
+            "event": "before-task",
+            "next_task": {
+                "objective_id": assessment["objective_id"],
+                "packet": "review", "ready": True,
+                "kind": "independent-session", "context_demand": "large",
+            },
+        }
+        checkpoint = assessment["checkpoint"]
+        assessment["checkpoint"] = None
+        assessment["ownership"].update(
+            parallel_packet_disjoint=True, exclusive_transfer_ready=False
+        )
+        for operation, failure in (("start", "validation_error"),
+                                   ("fresh-continuation", "continuity_contract_rejected")):
+            with self.subTest(operation=operation):
+                response = self.execute(request=self.request(
+                    operation=operation, continuity_assessment=assessment
+                ))
+                self.assertEqual(failure, response["failure_class"])
+                self.assertFalse(self.capture.exists())
+
+        assessment["task_boundary"]["next_task"]["kind"] = "integrated"
+        assessment["task_boundary"]["event"] = "after-task"
+        assessment["checkpoint"] = checkpoint
+        assessment["ownership"].update(
+            parallel_packet_disjoint=False, exclusive_transfer_ready=True
+        )
+        response = self.execute(request=self.request(
+            operation="fresh-continuation", continuity_assessment=assessment
+        ))
+        self.assertEqual("completed", response["status"])
+        self.assertIn("Fresh-context continuation checkpoint", self.prompt_capture.read_text())
+        self.assertTrue(response["boundaries"]["durable_replay_record_written"])
+
     def test_fresh_continuation_negative_paths_do_not_call_cli(self) -> None:
         variants = []
         interactive = self.continuity_assessment()

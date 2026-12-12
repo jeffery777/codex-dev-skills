@@ -22,6 +22,12 @@ than reproducing the complete project history. -->
 | --- | --- | --- | --- |
 | `<task-id>` | `<planned | ready | in_progress | blocked | reviewing | done | accepted | cancelled | unknown>` | `<low | medium | high>` | `<include blocker kind such as safety when applicable>` |
 
+## User Report
+
+Report the outcome and evidence directly to the user. If the agreed objective
+is complete, state completion and omit the next task. Otherwise identify the
+remaining work and recommend the next action with a reason.
+
 ## Recommended Next Task
 
 - Task: `<task-id>`
@@ -49,6 +55,9 @@ than reproducing the complete project history. -->
 - Human gate:
   - Required: `<true | false>`
   - Reason: `<reason-if-required>`
+  - Decision needed: `<question-and-affected-work>`
+  - Options: `<feasible-options-and-effects>`
+  - Recommendation: `<preferred-option-and-why>`
 
 ## Residual Risk
 

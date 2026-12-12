@@ -131,13 +131,21 @@ Desktop 使用 repository marketplace source。安裝後開新 chat/session；�
 
 | 需要的功能 | 選擇 |
 | --- | --- |
+| 長期專案需要跨話題交辦或更換協調者 | `./install.sh install --orchestrated` |
 | 只做審查 | `./install.sh install codex-review-workflow` |
 | 只加交付流程 | `./install.sh install codex-delivery-workflow` |
 | 獨立 CLI 工作階段、隔離執行或 App Server 備援 | 另選 `codex-cli-session-handoff` |
 | Desktop 獨立話題、工作樹或側邊欄控制 | 另選 `desktop-delivery-workflow`，會帶入 CLI 備援及舊別名 |
 | 固定子角色與推理深度 | 明確選裝 `codex-agent-profiles`，不含於 `--native` 或 `--all` |
 
-已有安裝時，先用 `./install.sh status` 核對目標，再用 `./install.sh diff --native`
+`--orchestrated` 選取審查與 Desktop 群組及其相依項目，包含 CLI 交接與舊別名。
+目前和 `--all` 同為五個標準群組、28 個技能。前者依指定群組及相依關係選取，
+後者涵蓋所有一般群組。兩者都不會新裝角色設定。選用長期專案方案時，
+用 `./install.sh diff --orchestrated` 比對，再用 `./install.sh update --orchestrated` 更新。
+若跨版且已管理角色設定，須先核對完整範圍後用 `--all`。
+兩個工作流程選項均不可混用，也不適用於移除。
+
+已有安裝時，先用 `./install.sh status` 核對目標。若只更新共用流程，用 `./install.sh diff --native`
 比對這三個群組。確認範圍後才執行 `./install.sh update --native`。
 同版更新會保留其他群組，從 `--all` 改用 `--native` 不會移除已裝的技能。
 跨版更新須涵蓋所有受管群組，若有其他群組，先確認 `--all` 的範圍。
@@ -172,6 +180,16 @@ installer。新 receipt 綁定完整 targets 與每檔內容；舊 `installed.js
 <a id="codex-cli-session-handoff"></a>
 <a id="codex-desktop-delegated-delivery"></a>
 ## 原生委派與獨立任務
+
+需要你決策或每項任務結束時，協調者會[向你回報](docs/context-continuity.md#協調者何時向你回報)。
+有待決事項會列出選項、推薦方案及理由。整體尚未完成時會建議下一步及原因，
+全部驗收通過後則明確回報任務已完成。
+
+長期專案在每項工作開始前與驗收後，由 Orchestrator 依下一項已授權任務的規模、
+可否獨立處理及目前上下文狀況[評估接續方式](docs/context-continuity.md)。
+獨立工作者回報原協調者。若要換人接手，原協調者先停止寫入，新話題核對交接紀錄、
+分支與提交後才能接手。Desktop 建立話題需要使用者明確要求，跨話題傳訊也須明確許可。
+安裝不授權派送。沒有下一項工作就結束，沒有可靠的交接效益資料則先在原話題重新核對。
 
 **優先沿用當次已提供、語意相符的原生能力。** Subagents 與獨立 thread/session 是
 兩種生命週期；不要為已原生的建立、派工、等待與結果回傳再加一層控制器。
@@ -394,6 +412,30 @@ Inspect the three groups with `./install.sh diff --native` before you run
 including skills previously installed with `--all`. Cross-version updates must
 cover all managed groups. Check the scope of `--all` if you have other groups.
 Do not combine selectors. Uninstall requires an existing group or `--all`.
+
+For long projects that need separate workers or a new coordinator, use
+`./install.sh install --orchestrated`. It selects review and Desktop workflows
+with their dependencies, including CLI handoff and legacy aliases. This covers
+the same five standard groups and 28 skills as `--all` today. Only `--all`
+automatically includes every standard group. Neither adds optional profiles.
+Check the target with `./install.sh status`, then use `./install.sh diff --orchestrated`
+before `./install.sh update --orchestrated`. For a version change with managed
+profiles, verify the full scope and use `--all`. Do not combine workflow
+selectors or use them for uninstall.
+
+The Orchestrator [reports to you](docs/context-continuity.md#user-reports)
+when you need to decide and at task end. It explains the options, recommended
+choice and reason. It recommends the next step with a reason for unfinished
+work and states completion when the agreed objective is verified.
+
+Before each task and after acceptance, the Orchestrator
+[assesses the next authorized task](docs/context-continuity.md), its size,
+independence and context pressure. Workers report back. For a new coordinator,
+the source stops writing and the successor verifies the checkpoint, branch
+and revision before taking over. Desktop creation requires an explicit user
+request. Messaging another thread needs explicit permission. Installation
+grants neither. Finish if no work remains. Recheck sources here if the benefit
+of a transfer is unknown.
 
 Choose `codex-cli-session-handoff` separately for independent sessions.
 `desktop-delivery-workflow` adds Desktop controls, legacy aliases and the CLI

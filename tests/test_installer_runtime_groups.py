@@ -283,6 +283,65 @@ class InstallerBoundaryUnitTests(unittest.TestCase):
                     self.assertEqual("", output.getvalue())
 
 class RuntimeGroupInstallerTests(InstallerFixture):
+    ORCHESTRATED_GROUPS = [
+        "shared-review-gates", "codex-review-workflow", "codex-delivery-workflow",
+        "codex-cli-session-handoff", "desktop-delivery-workflow",
+    ]
+
+    def test_orchestrated_install_and_diff_include_both_session_adapters(self):
+        result = self.run_installer("install", "--source", ROOT, "--orchestrated")
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertCountEqual(self.ORCHESTRATED_GROUPS, json.loads(self.receipt.read_text())["groups"])
+        skills = self.home / ".agents/skills"
+        for name in ("project-orchestrator", "code-review", "cli-session-handoff",
+                     "desktop-thread-delegation", "desktop-pr-merge-gate"):
+            self.assertTrue((skills / name / "SKILL.md").is_file(), name)
+        self.assertFalse((self.home / ".codex/agents").exists())
+        self.assert_version(CURRENT_VERSION)
+        before = tree_snapshot(self.home, self.state)
+        result = self.run_installer("diff", "--orchestrated")
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertCountEqual(self.ORCHESTRATED_GROUPS,
+                              re.findall(r"^\[INFO\] Diff (.+)$", result.stdout, re.MULTILINE))
+        self.assertEqual(before, tree_snapshot(self.home, self.state))
+
+    def test_orchestrated_upgrade_adds_adapters_to_native_install(self):
+        self.seed(groups=["shared-review-gates", "codex-review-workflow", "codex-delivery-workflow"])
+        result = self.run_installer("update", "--orchestrated", "--source", ROOT)
+        self.assertEqual(0, result.returncode, result.stderr)
+        updated = json.loads(self.receipt.read_text())
+        self.assertCountEqual(self.ORCHESTRATED_GROUPS, updated["groups"])
+        self.assertEqual(inventory.artifacts(CURRENT_CATALOGS[0], sorted(self.ORCHESTRATED_GROUPS)),
+                         updated["artifacts"])
+        self.assert_version(CURRENT_VERSION)
+
+    def test_orchestrated_profiles_are_retained_but_require_all_for_version_change(self):
+        groups = ["shared-review-gates", "codex-delivery-workflow", "codex-agent-profiles"]
+        self.seed(CURRENT_VERSION, groups=groups)
+        profiles = self.home / ".codex/agents"
+        before = tree_snapshot(profiles)
+        result = self.run_installer("update", "--orchestrated")
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual(before, tree_snapshot(profiles))
+        self.assertCountEqual(self.ORCHESTRATED_GROUPS + ["codex-agent-profiles"],
+                              json.loads(self.receipt.read_text())["groups"])
+        self.assert_version(CURRENT_VERSION)
+        before = self.snapshot()
+        result = self.run_installer("update", "--orchestrated", "--source", self.old)
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn("cross-version replacement requires all managed groups", result.stderr)
+        self.assertEqual(before, self.snapshot())
+
+    def test_orchestrated_receipt_failure_restores_native_install(self):
+        self.seed(CURRENT_VERSION, groups=["shared-review-gates", "codex-review-workflow",
+                                           "codex-delivery-workflow"])
+        overrides = self.fake_mv("receipt")
+        before = self.snapshot()
+        result = self.run_installer("install", "--orchestrated", overrides=overrides)
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn("injected-receipt", result.stderr)
+        self.assertEqual(before, self.snapshot(), result.stderr)
+
     def test_native_install_diff_and_update_share_only_the_engineering_groups(self):
         result = self.run_installer("install", "--native", "--source", ROOT)
         self.assertEqual(0, result.returncode, result.stderr)
@@ -305,18 +364,24 @@ class RuntimeGroupInstallerTests(InstallerFixture):
         self.assert_version(CURRENT_VERSION)
 
     def test_native_refuses_ambiguous_or_destructive_selection_before_writes(self):
+        self.assert_workflow_selector_rejected("--native", "--orchestrated")
+
+    def test_orchestrated_refuses_ambiguous_or_destructive_selection_before_writes(self):
+        self.assert_workflow_selector_rejected("--orchestrated", "--native")
+
+    def assert_workflow_selector_rejected(self, workflow, other):
         self.seed(CURRENT_VERSION)
         before = tree_snapshot(self.home, self.state)
         for action in ("install", "update", "diff", "uninstall"):
-            for selectors in (("--native", "--all"), ("codex-agent-profiles", "--native"),
-                              ("--native", "--native"), ("--native", "codex-review-workflow")):
+            for selectors in ((workflow, "--all"), ("codex-agent-profiles", workflow),
+                              (workflow, workflow), (workflow, "codex-review-workflow"), (workflow, other)):
                 with self.subTest(action=action, selectors=selectors):
                     args = (*selectors, "--yes") if action == "uninstall" else selectors
                     result = self.run_installer(action, *args)
                     self.assertNotEqual(0, result.returncode)
-                    self.assertIn("--native", result.stderr)
+                    self.assertIn(workflow, result.stderr)
                     self.assertEqual(before, tree_snapshot(self.home, self.state))
-        result = self.run_installer("uninstall", "--native", "--yes")
+        result = self.run_installer("uninstall", workflow, "--yes")
         self.assertNotEqual(0, result.returncode)
         self.assertIn("not an uninstall selector", result.stderr)
         self.assertEqual(before, tree_snapshot(self.home, self.state))

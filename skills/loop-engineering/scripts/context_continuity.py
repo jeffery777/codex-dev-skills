@@ -198,6 +198,26 @@ def _comparison(value: Any) -> tuple[dict[str, Any], bool]:
     return {"same_context": same, "fresh_rollover": fresh, "measured": measured}, qualified
 
 
+def _next_task(value: Any) -> dict[str, Any] | None:
+    boundary = _object(value, "task_boundary", {"event", "next_task"})
+    _enum(boundary.get("event"), "task_boundary.event", {"before-task", "after-task"})
+    if "next_task" not in boundary:
+        raise ContinuityContractError("task_boundary.next_task must be an object or explicit null")
+    if boundary["next_task"] is None:
+        return None
+    task = _object(
+        boundary["next_task"],
+        "task_boundary.next_task",
+        {"objective_id", "packet", "ready", "kind", "context_demand"},
+    )
+    _string(task.get("objective_id"), "next_task.objective_id")
+    _string(task.get("packet"), "next_task.packet")
+    _boolean(task.get("ready"), "next_task.ready")
+    _enum(task.get("kind"), "next_task.kind", {"integrated", "independent", "independent-session"})
+    _enum(task.get("context_demand"), "next_task.context_demand", {"small", "large"})
+    return task
+
+
 def assess(document: dict[str, Any]) -> dict[str, Any]:
     root = _object(
         document,
@@ -208,6 +228,7 @@ def assess(document: dict[str, Any]) -> dict[str, Any]:
             "objective_id",
             "repository_id",
             "review_fix",
+            "task_boundary",
             "signals",
             "runtime",
             "worktree",
@@ -233,7 +254,11 @@ def assess(document: dict[str, Any]) -> dict[str, Any]:
         1,
         100,
     )
-    trigger_reached = rounds >= trigger
+    at_boundary = "task_boundary" in root
+    task = _next_task(root["task_boundary"]) if at_boundary else None
+    different_objective = task is not None and task["objective_id"] != objective_id
+    ready = task is not None and task["ready"] and not different_objective
+    trigger_reached = ready if at_boundary else rounds >= trigger
 
     signals = _object(
         root.get("signals"),
@@ -251,10 +276,9 @@ def assess(document: dict[str, Any]) -> dict[str, Any]:
     stale = _integer(signals.get("stale_findings"), "signals.stale_findings")
     repeated = _integer(signals.get("repeated_reads"), "signals.repeated_reads")
     phase_boundary = _boolean(signals.get("phase_boundary"), "signals.phase_boundary")
-    token_pressure = _boolean(
-        signals.get("compaction_or_token_pressure"),
-        "signals.compaction_or_token_pressure",
-    )
+    token_pressure = signals.get("compaction_or_token_pressure")
+    if token_pressure is not None or not (at_boundary and "compaction_or_token_pressure" in signals):
+        _boolean(token_pressure, "signals.compaction_or_token_pressure")
     high_noise = _boolean(
         signals.get("independent_high_noise_packet"),
         "signals.independent_high_noise_packet",
@@ -373,55 +397,89 @@ def assess(document: dict[str, Any]) -> dict[str, Any]:
             )
 
     comparison, comparison_qualified = _comparison(root.get("comparison"))
-    degraded = stale > 0 or repeated > 0 or phase_boundary
+    kind = task["kind"] if task else None
+    pressure_and_demand = (
+        token_pressure is True and task is not None and task["context_demand"] == "large"
+    )
+    degraded = stale > 0 or repeated > 0 or phase_boundary or pressure_and_demand
+    session_available = control != "none" and mode == "non-interactive" and worktree_state == "clean"
+    prior_digest = seen_map.get(rollover_id)
     notices: list[str] = []
     violations: list[str] = []
     decision = "continue-current-context"
     fallback = "none"
     idempotent_replay = False
+    execution_mode = None
 
     if graph == "advisory-conflicting":
         notices.append("graph-lineage-conflict-ignored-as-advisory")
     if token_pressure:
         notices.append("token-or-compaction-signal-is-advisory-only")
+    elif token_pressure is None:
+        notices.append("context-pressure-unknown")
 
     if human_gate:
         decision = "stop-for-human-gate"
         violations.append("human-gate-required")
+    elif different_objective:
+        decision = "stop-for-human-gate"
+        violations.append("next-task-outside-current-objective")
+    elif at_boundary and not ready:
+        execution_mode = "no-next-task"
+        notices.append("no-ready-next-task")
+    elif task and checkpoint and task["packet"] != checkpoint["next_packet"]:
+        decision = "stop-for-human-gate"
+        violations.append("next-task-checkpoint-mismatch")
     elif not trigger_reached:
         notices.append("assessment-trigger-not-reached")
-    elif high_noise and disjoint:
+    # Legacy assessments only consult lineage on the rollover path. At a
+    # boundary, reclassifying a replay must not create a new delegation.
+    elif not at_boundary and high_noise and disjoint:
+        decision = "delegate-bounded-subagent"
+    elif not at_boundary and not degraded:
+        notices.append("assessment-trigger-does-not-imply-rollover")
+    elif prior_digest is not None:
+        if prior_digest == digest:
+            decision = "prepare-fresh-rollover"
+            idempotent_replay = True
+            execution_mode = "no-op"
+            notices.append("rollover-idempotent-replay-no-runtime-mutation")
+        else:
+            decision = "stop-for-human-gate"
+            violations.append("rollover-id-reused-with-different-checkpoint")
+    elif digest in seen_map.values():
+        decision = "stop-for-human-gate"
+        violations.append("checkpoint-reused-under-new-rollover-id")
+    elif kind == "independent-session":
+        if disjoint and session_available and not source_stopped:
+            execution_mode = "independent-session-worker"
+            notices.append("session-worker-retains-current-orchestrator")
+        else:
+            decision = "reground-current-context"
+            fallback = "current-session-or-paste-ready-prompt"
+            notices.append("independent-session-worker-unavailable")
+    elif kind == "independent" and (not disjoint or source_stopped):
+        decision = "reground-current-context"
+        fallback = "current-session-or-paste-ready-prompt"
+        notices.append("parallel-ownership-unavailable")
+    elif kind == "independent" and (high_noise or pressure_and_demand):
         decision = "delegate-bounded-subagent"
     elif not degraded:
         notices.append("assessment-trigger-does-not-imply-rollover")
+    # A new owner must be able to do its first packet. Only another
+    # transfer needs progress since the last accepted checkpoint.
+    elif prior_rollover is not None and not progress and (not at_boundary or checkpoint is not None):
+        decision = "stop-for-human-gate"
+        violations.append("consecutive-rollover-without-material-progress")
     else:
         automatic_path = (
             checkpoint is not None
             and source_stopped
             and exclusive
             and progress
-            and control != "none"
-            and (
-                (surface == "desktop" and mode == "non-interactive" and worktree_state == "clean")
-                or (surface == "cli" and mode == "non-interactive" and worktree_state == "clean")
-            )
+            and session_available
         )
-        prior_digest = seen_map.get(rollover_id)
-        if prior_digest is not None:
-            if prior_digest == digest:
-                decision = "prepare-fresh-rollover"
-                idempotent_replay = True
-                notices.append("rollover-idempotent-replay-no-runtime-mutation")
-            else:
-                decision = "stop-for-human-gate"
-                violations.append("rollover-id-reused-with-different-checkpoint")
-        elif digest in seen_map.values():
-            decision = "stop-for-human-gate"
-            violations.append("checkpoint-reused-under-new-rollover-id")
-        elif prior_rollover is not None and not progress:
-            decision = "stop-for-human-gate"
-            violations.append("consecutive-rollover-without-material-progress")
-        elif not comparison["measured"]:
+        if not comparison["measured"]:
             decision = "reground-current-context"
             fallback = "current-session-or-paste-ready-prompt"
             notices.append("measured-rollover-comparison-unavailable")
@@ -449,7 +507,7 @@ def assess(document: dict[str, Any]) -> dict[str, Any]:
             if not can_reground:
                 notices.append("reground-capability-unconfirmed")
 
-    return {
+    result = {
         "contract_version": CONTRACT_VERSION,
         "assessment_id": assessment_id,
         "objective_id": objective_id,
@@ -470,3 +528,12 @@ def assess(document: dict[str, Any]) -> dict[str, Any]:
         "violations": violations,
         "valid_decisions": sorted(DECISIONS),
     }
+    if at_boundary:
+        result["execution_mode"] = execution_mode or {
+            "continue-current-context": "continue-current-session",
+            "reground-current-context": "reground-current-session",
+            "delegate-bounded-subagent": "shared-subagent",
+            "prepare-fresh-rollover": "fresh-orchestrator",
+            "stop-for-human-gate": "stop-for-human-gate",
+        }[decision]
+    return result

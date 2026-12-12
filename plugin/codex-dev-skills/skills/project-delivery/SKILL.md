@@ -31,7 +31,8 @@ tool-driven orchestration, read
 `${CODEX_TEMPLATES_DIR:-$HOME/.codex/templates}/orchestration/policies/code-mode-tool-orchestration-policy.md`
 after filesystem installation.
 
-Context continuity: when unfinished review/fix rounds reach the configured
+Context continuity: for user decisions and task-end reports, at multi-task boundaries,
+when unfinished review/fix rounds reach the configured
 threshold, context drift appears, or fresh rollover is assessed, read
 `../../policies/context-continuity-policy.md` relative to this skill in source
 or plugin checkouts, or
@@ -123,11 +124,14 @@ and candidate delegation alone do not require a ledger or `decide` invocation.
     also require its authorized receipt publication/readback and dedicated-App
     check without weakening its trust boundary. Relevant drift returns only the
     affected content or provider dimension to its earliest review state.
-12. When assessment selects fresh rollover preparation, require the versioned
+12. Before the next task and after acceptance, apply the shared context
+    policy to the next authorized packet. A session worker returns evidence
+    to this owner. If there is no next packet, finish without dispatch.
+    When assessment selects fresh rollover preparation, require the versioned
     durable checkpoint, same repository/objective, one destination writer,
     confirmed source stop-writing, lineage/idempotency/anti-recursion, and the
     runtime adapter's separate mutation gate. The source delivery owner stops
-    writing; the destination becomes the sole owner only after dispatch.
+    writing; the destination takes over only after dispatch and verified acceptance.
 
 For concurrent workers, dispatch the fixed independent set once, continue
 parent-owned work, and use one supported wait-for-any/mailbox wait rather than
@@ -151,6 +155,11 @@ affected boundary; always repeat complete exact-head Merge Review for a changed
 change-request head.
 
 ## Output
+
+Apply **Orchestrator reporting** in the context-continuity policy. Report to
+the user at a decision or task end. Explain the recommended choice or next
+step and why. For a verified final objective, state completion without
+inventing another task. Workers return evidence to the Orchestrator.
 
 - Delivery status
 - Files changed

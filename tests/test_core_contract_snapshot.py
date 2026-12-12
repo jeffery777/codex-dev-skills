@@ -634,7 +634,10 @@ main "$@"
         injected += r'''
 eval "$(declare -f path_device | sed '1s/path_device/original_path_device/')"
 path_device() {
-  if [[ "$1" == "$CODEX_TEMPLATES_DIR/orchestration" ]]; then
+  # Other managed templates can share this parent. Match the destination
+  # of the current transaction entry as well as its parent device probe.
+  if [[ "${dst:-}" == "$CODEX_TEMPLATES_DIR/orchestration/core" &&
+        "$1" == "$CODEX_TEMPLATES_DIR/orchestration" ]]; then
     printf 'injected-core-device\n' >&2
     printf 'synthetic-other-device\n'
   else

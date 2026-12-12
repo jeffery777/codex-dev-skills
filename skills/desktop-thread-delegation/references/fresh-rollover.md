@@ -21,7 +21,10 @@ or return the prepared prompt without dispatch.
 After dispatch, the source performs no further repository writes and the
 destination's ownership remains pending. Its first actions are read-only
 `git branch --show-current` and `git rev-parse HEAD` checks against the
-checkpoint. Only an exact match activates it as the sole writer. A mismatch
+checkpoint. Recheck the repository, worktree status, scope and active owners.
+Record the destination ID, digest, verified revision and next packet in the
+receiving task and confirm acceptance. Only an exact match activates it as the sole writer
+and successor Orchestrator. A queued ID or successful creation is insufficient. A mismatch
 stops at a human gate and the source remains stopped. Exact replay never
 creates a duplicate task.
 

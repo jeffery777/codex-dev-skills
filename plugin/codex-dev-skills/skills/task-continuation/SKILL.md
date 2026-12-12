@@ -51,7 +51,12 @@ distinct operations and must never be substituted silently.
    Missing originals leave claims unverified. Context slimming is not deletion;
    absent retention policy/period means retain and mark pending.
 4. Select the smallest ready task that advances the bounded objective without expanding scope.
-5. Choose the recommended execution mode:
+5. Before dispatch and after task acceptance, reassess the next authorized
+   packet using the shared context policy. Check `task_boundary` and map
+   `execution_mode` to a supported route. A session worker reports to the
+   original coordinator. A fresh successor verifies the checkpoint against
+   live sources and records acceptance before taking sole ownership. Stop
+   dispatch when no ready packet remains. Choose the recommended execution mode:
    - `continue-current-session`
    - `new-session-prompt`
    - `shared-subagent`
@@ -84,11 +89,16 @@ distinct operations and must never be substituted silently.
 
 ## Output
 
+Apply **Orchestrator reporting** in the context-continuity policy. Report to
+the user at a decision or task end. Explain the recommended choice or next
+step and why. For a verified final objective, state completion without
+inventing another task. Workers return evidence to the Orchestrator.
+
 - Current state facts
 - Inferences and uncertainty
 - Candidate tasks by status
-- Recommended next task
-- Recommended execution mode
+- Recommended next task and reason, if unfinished
+- Recommended execution mode, if work remains
 - Continuation prompt or task brief, if safe
 - Current task summary, if useful
 - Required source-of-truth files for the next agent to read

@@ -31,7 +31,8 @@ tool-driven orchestration, read
 `${CODEX_TEMPLATES_DIR:-$HOME/.codex/templates}/orchestration/policies/code-mode-tool-orchestration-policy.md`
 after filesystem installation.
 
-Context continuity: when unfinished review/fix rounds reach the configured
+Context continuity: for user decisions and task-end reports, at multi-task boundaries,
+when unfinished review/fix rounds reach the configured
 threshold, context drift appears, or fresh rollover is assessed, read
 `../../policies/context-continuity-policy.md` relative to this skill in source
 or plugin checkouts, or
@@ -168,17 +169,28 @@ Keep its clean-source, exact-head and integration checks unchanged.
 5. Integrate or inspect results before advancing.
 6. Run relevant verification and the review primitive or formal gate that matches the current stage.
 7. Prepare continuation or readiness evidence when useful.
-8. After the configured unfinished review/fix threshold, run or prepare the
-   context-health assessment. Execute no runtime rollover action without a
+8. Before each task and after accepting it, assess the next ready task within
+   the authorized objective. Check public context signals, drift, demand and
+   whether work can be isolated. Use `task_boundary` in `context-health`
+   without waiting for review rounds. Apply the shared policy's
+   `execution_mode`. Keep integration for a session worker. For a successor,
+   require read-only verification and acceptance before it coordinates.
+   With no remaining work, finish without dispatch. Also reassess at the
+   configured unfinished review/fix threshold. Execute no runtime rollover action without a
    complete checkpoint, exclusive sequential ownership transfer, source
    stop-writing, safe runtime capability, idempotency/lineage checks, and the
    separate authorization required for that exact action.
 
 ## Output
 
+Apply **Orchestrator reporting** in the context-continuity policy. Report to
+the user at a decision or task end. Explain the recommended choice or next
+step and why. For a verified final objective, state completion without
+inventing another task. Workers return evidence to the Orchestrator.
+
 - Request classification
-- Selected next action
-- Execution mode
+- Selected next action and reason, if unfinished
+- Execution mode, if applicable
 - Skill or workflow routed to
 - Verification and review or gate result
 - Handoff or continuation prompt, if useful

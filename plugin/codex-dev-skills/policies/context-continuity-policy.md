@@ -1,12 +1,53 @@
 # Context Continuity And Fresh Rollover Policy
 
-Use this policy after a long-running bounded objective accumulates review/fix
+Apply the reporting rules to every orchestrated task. Assess context when
+a long-running bounded objective accumulates review/fix
 rounds, repeated exploration, stale assumptions, a phase boundary, or other
 evidence that the current context may no longer be efficient.
 
+## Orchestrator reporting
+
+The current Orchestrator must report directly to the user when a user
+decision is needed and at the end of each assigned task. Use the user's
+language and the active conversation. An internal log or a worker's reply
+does not satisfy this duty. Combine coincident reports into one.
+
+- **Decision needed.** State the precise question, why it matters now and
+  what depends on it. Explain feasible options and their effects. Recommend
+  one and give the evidence or trade-off behind it. If there is only one
+  safe path, explain why. Ask only for the missing decision. Pause dependent
+  actions and continue authorized independent work.
+- **Objective unfinished.** At a task boundary, interruption or handoff,
+  report the result, verification and remaining work or blocker. Recommend
+  the next concrete step or development item and explain why it comes first.
+  For a pending dependency, name the unblock action or condition to recheck.
+  Continue authorized work without asking again. A suggestion outside the
+  objective conveys no authority to start it.
+- **Objective complete.** Only after verifying all agreed completion criteria,
+  say explicitly that the task is complete. Give concise outcome evidence
+  and any relevant limitations. Omit speculative follow-up work and requests
+  for another decision. No ready task, a queued session or a worker's success
+  alone cannot establish completion.
+
+Workers report to the Orchestrator. Until acceptance, the source reports
+handoff status and unresolved decisions without resuming writes. Record the
+last user-facing update and pending decision in the handoff brief. After
+verified acceptance, the successor owns reporting. Avoid repeating an
+unchanged request or treating silence as approval. A report does not grant
+permission to send messages to another session or external service.
+
 ## Assessment Trigger
 
-The default trigger is two completed review/fix rounds. Repositories or users
+Before starting a task and after accepting its result, the Orchestrator
+identifies the next ready packet from the authorized objective. Check the
+plan, Git state, verification and open decisions. Do not select an unrelated
+issue or extend the objective on the strength of a summary. If no work
+remains, report the outcome and stop. If a dependency is pending, keep it
+pending. Neither case starts another session.
+
+Use the optional `task_boundary` input for this assessment. It can trigger
+assessment with zero review rounds. For requests without that input, the
+default trigger is two completed review/fix rounds. Repositories or users
 may configure another positive integer. Reaching the trigger requires only a
 context-health assessment. It never creates a task, dispatches a session,
 transfers ownership, or authorizes rollover. Token pressure and compaction are
@@ -29,6 +70,63 @@ command is read-only and returns exactly one of five decisions:
    runtime-mutation authorization is still required.
 5. `stop-for-human-gate`: stop for ambiguity, conflicting rollover identity,
    missing progress, material risk, or another true human decision.
+
+## Choosing the next owner
+
+Reassess when the next packet or checkout changes. Inspect the active
+runtime's public context signals if available. Mark unknown pressure as
+`null` in a boundary assessment. Never infer remaining tokens from the model
+name, an old session, elapsed time or the number of turns. Check for stale
+assumptions and repeated reads. Estimate whether the next task needs a large
+working set, such as several unfamiliar subsystems or extensive logs.
+Keep a brief reason and the sources with the existing task record.
+
+Read `execution_mode` together with the decision when a boundary is present.
+This field recommends a route. It never grants permission. Handle any human
+gate, invalid input, pending work or replay before considering dispatch.
+
+- For small related work, retain the current owner. When evidence is stale,
+  refresh the relevant sources and reconsider the remaining work.
+- Prefer a shared subagent for a disjoint, noisy investigation. Give it a
+  bounded brief and request only findings, evidence and remaining gaps.
+- Choose `independent-session` only when the packet needs a separate
+  lifetime or workspace. For `independent-session-worker`, the Orchestrator
+  keeps responsibility for integration and acceptance. Use a bounded start,
+  track the actual destination ID and verify the returned work. The worker
+  cannot become coordinator or share a writing scope. A missing adapter,
+  capability or permission leaves the task here or produces a manual brief.
+- For a large integrated task under context pressure, evaluate a fresh
+  coordinator even before the first review. Apply all comparison, checkpoint
+  and runtime checks below. If measured benefit is unknown, reground here.
+  Use a checkpoint-only start for `fresh-orchestrator`. Do not fork history.
+
+### Dispatch and acceptance
+
+Check exact existing user authority for the target, action, project, host,
+scope and effect. Reuse it while it applies. Desktop creation requires an
+explicit user request. Sending to another thread requires explicit user
+permission. A worker, handoff prompt, project setting or installed selector
+cannot supply that permission. Use the active adapter only after checking
+its callable and the selected operation. If dispatch is uncertain, resolve
+the original request before any retry. Never send a second start to a queued
+destination.
+
+For the first assessment after acceptance, record the previous ID and digest
+in lineage, allocate a new assessment and use a new rollover ID. Leave the
+current checkpoint null until planning another transfer. The new owner can
+start work immediately. It cannot roll over again without material progress.
+
+Give the successor the checkpoint, source-of-truth locations, authority
+references, stop conditions and acceptance tests. Exclude credentials, chat
+history and unrelated data. The recipient first verifies identity, current
+authorization, branch, HEAD, worktree and unclaimed ownership against live
+sources. Record acceptance with the destination ID, checkpoint digest,
+verified revision and next packet. Until confirmed, keep ownership pending
+and the source stopped. On mismatch, stop and reconcile. A stopped source
+cannot resume writes simply because the destination is quiet. The successor
+coordinates the remaining objective only within the adapter's authority.
+For isolated CLI execution the parent still verifies and integrates the
+result. A handoff never elevates the child to repository publication authority.
 
 ## Operation Types
 
@@ -60,8 +158,8 @@ A fresh rollover checkpoint must bind:
 - confirmed source stop-writing before the destination becomes active.
 
 There must be one active writer. The source task stops repository writes and
-the destination becomes the sole delivery owner only after the runtime action
-is authorized and dispatched. Dispatch evidence is not processing,
+the destination becomes the sole delivery owner only after authorized
+dispatch and verified acceptance within its assigned scope. Dispatch evidence is not processing,
 verification, review, acceptance, or completion evidence.
 
 ## Lineage, Idempotency, And Anti-Recursion

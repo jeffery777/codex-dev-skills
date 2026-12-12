@@ -13,7 +13,8 @@ tool-driven orchestration, read
 `${CODEX_TEMPLATES_DIR:-$HOME/.codex/templates}/orchestration/policies/code-mode-tool-orchestration-policy.md`
 after filesystem installation.
 
-Context continuity: when unfinished review/fix rounds reach the configured
+Context continuity: for user decisions and task-end reports, at multi-task boundaries,
+when unfinished review/fix rounds reach the configured
 threshold, context drift appears, or fresh rollover is assessed, read
 `../../policies/context-continuity-policy.md` relative to this skill in source
 or plugin checkouts, or
@@ -53,7 +54,7 @@ Paths below are relative to this skill and ship in source/plugin/install copies.
 | Heterogeneous profile routing or routed-worker acceptance | `references/agent-routing.md` |
 | Candidate delegation, also callable directly from delivery/orchestrator | `references/agent-qualification.md` |
 | Security scan continuation, recovery, or reporting | `references/security-scan-recovery.md` |
-| Context-health threshold, context drift, or fresh rollover | `references/context-continuity.md` |
+| Task boundary, context-health threshold, context drift, or fresh rollover | `references/context-continuity.md` |
 | Optional GitNexus hook/controller or index identity | `references/gitnexus-runtime.md` |
 | Explicit V2b/V2d/V3-A/V3-B evidence, memory contract, or local pilot use | `references/optional-evidence-memory.md`, then its matching contract reference |
 
@@ -224,6 +225,11 @@ If evidence is incomplete, weak, indirect, or contradictory, continue gathering 
 
 ## Output
 
+Apply **Orchestrator reporting** in the context-continuity policy. Report to
+the user at a decision or task end. Explain the recommended choice or next
+step and why. For a verified final objective, state completion without
+inventing another task. Workers return evidence to the Orchestrator.
+
 Report changes since the last verified baseline; link still-current evidence
 instead of repeating its contents. Include enough evidence for the next decision.
 
@@ -235,5 +241,5 @@ instead of repeating its contents. Include enough evidence for the next decision
 - Verification run and result
 - Review or formal gate evidence, if used
 - Loop iteration result: `continue`, `handoff-prepared`, `blocked-by-human-gate`, or `complete`
-- Next selected task or required human decision
+- Next selected task or required human decision, if unfinished
 - Residual risk

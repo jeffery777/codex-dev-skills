@@ -115,6 +115,11 @@ current task and use native subagents for bounded work. For daily work, we recom
 [`--native` for new filesystem installations](../README.md#filesystem-installer).
 It includes review, delivery and shared gates. No separate session adapter is needed for that work.
 
+For a multi-task objective, [assess the next task](context-continuity.md)
+before work and after acceptance. The `--orchestrated` installation includes
+both CLI and Desktop handoff adapters. Keep ownership when delegating a
+worker. Transfer it only after the successor verifies and accepts a checkpoint.
+
 For a separate authorized session, use the relevant adapter in the table above.
 Check the [live capability contract](native-runtime-capabilities.md#thread-capability-discovery)
 before dispatch. A CLI `/app` or `codex app <path>` transition does not change

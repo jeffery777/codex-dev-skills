@@ -90,6 +90,179 @@ def document():
     }
 
 
+def boundary_document(kind="integrated", event="after-task"):
+    value = document()
+    value["review_fix"]["completed_rounds"] = 0
+    value["signals"].update(
+        stale_findings=0, repeated_reads=0, phase_boundary=False, compaction_or_token_pressure=True
+    )
+    value["task_boundary"] = {
+        "event": event,
+        "next_task": {
+            "objective_id": value["objective_id"],
+            "packet": value["checkpoint"]["next_packet"],
+            "ready": True,
+            "kind": kind,
+            "context_demand": "large",
+        },
+    }
+    if kind != "integrated":
+        value["checkpoint"] = None
+        value["ownership"].update(parallel_packet_disjoint=True, exclusive_transfer_ready=False)
+    return value
+
+
+class TaskBoundaryTests(unittest.TestCase):
+    def assert_mode(self, value, mode, decision):
+        result = continuity.assess(value)
+        self.assertEqual(decision, result["decision"])
+        self.assertEqual(mode, result["execution_mode"])
+        for key in ("runtime_action_performed", "automatic_rollover_authorized", "task_created",
+                    "completion_proven"):
+            self.assertFalse(result[key])
+        return result
+
+    def test_ready_boundary_preempts_round_threshold_but_pressure_alone_does_not_select(self):
+        for event in ("before-task", "after-task"):
+            with self.subTest(event=event):
+                value = boundary_document(event=event)
+                result = self.assert_mode(value, "fresh-orchestrator", "prepare-fresh-rollover")
+                self.assertTrue(result["assessment_trigger_reached"])
+                value["task_boundary"]["next_task"]["context_demand"] = "small"
+                self.assert_mode(value, "continue-current-session", "continue-current-context")
+                value["task_boundary"]["next_task"]["context_demand"] = "large"
+                for pressure in (None, False):
+                    value["signals"]["compaction_or_token_pressure"] = pressure
+                    result = self.assert_mode(value, "continue-current-session", "continue-current-context")
+                    self.assertEqual(pressure is None, "context-pressure-unknown" in result["notices"])
+                value["signals"]["repeated_reads"] = 1
+                self.assert_mode(value, "fresh-orchestrator", "prepare-fresh-rollover")
+
+    def test_explicit_missing_or_unready_next_task_suppresses_old_delegation(self):
+        for missing in (True, False):
+            value = boundary_document("independent")
+            value["review_fix"]["completed_rounds"] = 3
+            value["signals"]["independent_high_noise_packet"] = True
+            if missing:
+                value["task_boundary"]["next_task"] = None
+            else:
+                value["task_boundary"]["next_task"]["ready"] = False
+            result = self.assert_mode(value, "no-next-task", "continue-current-context")
+            self.assertFalse(result["assessment_trigger_reached"])
+            value["signals"]["human_gate_required"] = True
+            self.assert_mode(value, "stop-for-human-gate", "stop-for-human-gate")
+
+    def test_mismatched_objective_and_checkpoint_packet_stop(self):
+        for field in ("objective_id", "packet"):
+            value = boundary_document()
+            value["task_boundary"]["next_task"][field] = "unrelated"
+            self.assert_mode(value, "stop-for-human-gate", "stop-for-human-gate")
+
+    def test_independent_large_or_noisy_work_needs_disjoint_ownership(self):
+        value = boundary_document("independent")
+        self.assert_mode(value, "shared-subagent", "delegate-bounded-subagent")
+        value["signals"]["compaction_or_token_pressure"] = None
+        self.assert_mode(value, "continue-current-session", "continue-current-context")
+        value["signals"]["independent_high_noise_packet"] = True
+        self.assert_mode(value, "shared-subagent", "delegate-bounded-subagent")
+        value["ownership"]["parallel_packet_disjoint"] = False
+        self.assert_mode(value, "reground-current-session", "reground-current-context")
+
+    def test_session_worker_retains_owner_and_never_falls_through_to_rollover(self):
+        for surface, control in (("cli", "cli-exec"), ("desktop", "desktop-thread")):
+            value = boundary_document("independent-session")
+            value["runtime"].update(surface=surface, control_surface=control)
+            value["signals"]["independent_high_noise_packet"] = True
+            self.assert_mode(value, "independent-session-worker", "continue-current-context")
+            for section, field, change in (
+                ("runtime", "control_surface", "none"),
+                ("runtime", "mode", "interactive"),
+                ("ownership", "parallel_packet_disjoint", False),
+                ("worktree", "state", "dirty"),
+            ):
+                with self.subTest(surface=surface, field=field):
+                    unavailable = copy.deepcopy(value)
+                    unavailable[section][field] = change
+                    self.assert_mode(unavailable, "reground-current-session", "reground-current-context")
+            value["checkpoint"] = document()["checkpoint"]
+            value["ownership"]["exclusive_transfer_ready"] = True
+            self.assert_mode(value, "reground-current-session", "reground-current-context")
+
+    def test_early_rollover_still_requires_measurement_checkpoint_and_runtime(self):
+        for section, field, change in (
+            ("runtime", "control_surface", "none"),
+            ("ownership", "exclusive_transfer_ready", False),
+            ("checkpoint", "source_stop_writing_confirmed", False),
+            ("comparison", "fresh_rollover", metrics(1400)),
+            ("comparison", "fresh_rollover", metrics(None)),
+        ):
+            with self.subTest(field=field, change=change):
+                value = boundary_document()
+                value[section][field] = change
+                self.assert_mode(value, "reground-current-session", "reground-current-context")
+        value = boundary_document()
+        value["checkpoint"] = None
+        self.assert_mode(value, "reground-current-session", "reground-current-context")
+
+    def test_new_owner_can_work_before_progress_but_cannot_roll_over_again(self):
+        for kind, mode, decision in (
+            ("integrated", "continue-current-session", "continue-current-context"),
+            ("independent", "shared-subagent", "delegate-bounded-subagent"),
+            ("independent-session", "independent-session-worker", "continue-current-context"),
+        ):
+            with self.subTest(kind=kind):
+                value = boundary_document(kind, "before-task")
+                value["lineage"].update(
+                    prior_rollover_id="prior", prior_checkpoint_sha256="c" * 64,
+                    progress_since_prior_rollover=False, progress_evidence=[],
+                    seen_rollovers=[{"rollover_id": "prior", "checkpoint_sha256": "c" * 64}],
+                )
+                if kind == "integrated":
+                    stopped = self.assert_mode(value, "stop-for-human-gate", "stop-for-human-gate")
+                    self.assertIn("consecutive-rollover-without-material-progress", stopped["violations"])
+                    value["checkpoint"] = None
+                    value["ownership"]["exclusive_transfer_ready"] = False
+                    value["task_boundary"]["next_task"]["context_demand"] = "small"
+                self.assert_mode(value, mode, decision)
+
+    def test_reclassifying_a_seen_handoff_cannot_delegate_again(self):
+        value = boundary_document()
+        value["lineage"]["seen_rollovers"] = [{
+            "rollover_id": "rollover-1",
+            "checkpoint_sha256": continuity.checkpoint_sha256(value["checkpoint"]),
+        }]
+        value["task_boundary"]["next_task"]["kind"] = "independent-session"
+        value["ownership"]["parallel_packet_disjoint"] = True
+        result = self.assert_mode(value, "no-op", "prepare-fresh-rollover")
+        self.assertTrue(result["idempotent_replay"])
+        value["checkpoint"] = None
+        self.assert_mode(value, "stop-for-human-gate", "stop-for-human-gate")
+
+    def test_optional_boundary_is_strict_and_preserves_legacy_shape(self):
+        legacy = document()
+        self.assertNotIn("execution_mode", continuity.assess(legacy))
+        legacy["signals"]["compaction_or_token_pressure"] = None
+        with self.assertRaises(continuity.ContinuityContractError):
+            continuity.assess(legacy)
+        for field, invalid in (
+            ("packet", ""), ("ready", 1), ("kind", "fork"), ("context_demand", "unknown"),
+            ("objective_id", None), ("authorized", True),
+        ):
+            value = boundary_document()
+            value["task_boundary"]["next_task"][field] = invalid
+            with self.subTest(field=field), self.assertRaises(continuity.ContinuityContractError):
+                continuity.assess(value)
+        for boundary in (None, {"event": "after-task"}, {"event": "bad", "next_task": None}):
+            value = boundary_document()
+            value["task_boundary"] = boundary
+            with self.assertRaises(continuity.ContinuityContractError):
+                continuity.assess(value)
+        value = boundary_document()
+        del value["signals"]["compaction_or_token_pressure"]
+        with self.assertRaises(continuity.ContinuityContractError):
+            continuity.assess(value)
+
+
 class ContextContinuityTests(unittest.TestCase):
     def test_two_round_threshold_only_assesses_and_never_authorizes_action(self):
         value = document()
