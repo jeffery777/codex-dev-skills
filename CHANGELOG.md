@@ -1,5 +1,9 @@
 # Changelog / 變更紀錄
 
+## 0.41.3 — CLI 回執修補 / CLI receipt fix
+
+Issue #411 準備納入 #410 的 CLI 回執修補：有 phase 的訊息須有非空白 final_answer，避免將進度當成最終答覆；保留舊 unphased 相容行為。來源／封裝準備不代表發布、安裝或實機續接驗證；installer 映射須綁定實際已審 payload。[準備紀錄](docs/releases/v0.41.3-split.md) 列出範圍與限制。
+
 ## 0.41.2 — 接口相容性修補 / Runtime compatibility fixes
 
 Issue #407 補 Desktop history project／cursor 約束，修正 CLI 0.174 root TUI approval 未傳入 exec 的固定 Never 參數並補繼承說明；保留共享 Core、App Server executor 及兩端薄 adapter 分工。同步測試、接口證據與封裝，準備 patch；來源／封裝不代表發布或安裝，正式 installer mapping 必須綁定真實已審 payload。詳見[準備紀錄](docs/releases/v0.41.2-split.md)。
