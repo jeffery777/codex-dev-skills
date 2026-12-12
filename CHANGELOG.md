@@ -1,5 +1,9 @@
 # Changelog / 變更紀錄
 
+## 0.42.0 — 原生委派與協調者交接 / Native delegation and Orchestrator handoff
+
+Issue #417 整理 #410 的 CLI 最終答覆檢查、#414 的 `--native` 和 #416 的 `--orchestrated`。協調者依任務與上下文選擇分工方式，需要決策時提出建議與理由，每項任務結束時回報結果。詳見[準備紀錄](docs/releases/v0.42.0-split.md)的更新條件與交接限制。
+
 ## 0.41.3 — CLI 回執修補 / CLI receipt fix
 
 Issue #411 準備納入 #410 的 CLI 回執修補：有 phase 的訊息須有非空白 final_answer，避免將進度當成最終答覆；保留舊 unphased 相容行為。來源／封裝準備不代表發布、安裝或實機續接驗證；installer 映射須綁定實際已審 payload。[準備紀錄](docs/releases/v0.41.3-split.md) 列出範圍與限制。
