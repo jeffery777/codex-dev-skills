@@ -759,6 +759,23 @@ exec "''' + real + '''" "$@"
         self.assertEqual(added, selected)
         self.assertEqual(revision, identity["revision"])
 
+    def test_v0420_mapping_preserves_twenty_seven_catalogs_and_real_payload(self):
+        revision = "498bd43a8db7f7925a2e090f8e45f439de7591a6"
+        prior = json.loads(subprocess.check_output(
+            ["git", "-C", str(ROOT), "show", f"{revision}:installer/source-catalogs.json"]))
+        self.assertEqual(27, len(prior["catalogs"]))
+        self.assertEqual(prior["catalogs"], REGISTRY["catalogs"][:27])
+        added = REGISTRY["catalogs"][27]
+        self.assertEqual(revision, added["reviewed_revision"])
+        self.assertEqual("0.42.0", added["version"])
+        self.assertEqual(prior["catalogs"][-1]["core"], added["core"])
+        self.assertEqual(prior["catalogs"][-1]["groups"], added["groups"])
+        self.assertNotIn(added["catalog_sha256"], [c["catalog_sha256"] for c in prior["catalogs"]])
+        source = self.fixed_source(revision)
+        selected, identity = inventory.load_source(source, REGISTRY["catalogs"])
+        self.assertEqual(added, selected)
+        self.assertEqual(revision, identity["revision"])
+
     def test_v0411_to_current_roundtrip_preserves_payload_core_profiles_and_unmanaged(self):
         self.assert_core_transition("0.41.1", "8ac16b5616a185c2a999712cf1b059c0aac13fec", 31)
 
