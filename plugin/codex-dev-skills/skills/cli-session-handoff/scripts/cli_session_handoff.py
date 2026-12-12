@@ -1709,6 +1709,8 @@ def _parse_jsonl(
     terminal_events: list[str] = []
     errors: list[str] = []
     summary_seen = False
+    phase_seen = False
+    final_seen = False
     event_count = 0
     for raw_line in text.splitlines():
         if not raw_line.strip():
@@ -1775,17 +1777,19 @@ def _parse_jsonl(
             errors.append("error")
         elif event_type == "item.completed":
             item = event.get("item")
-            if (
-                isinstance(item, dict)
-                and item.get("type") == "agent_message"
-                and isinstance(item.get("text"), str)
-            ):
+            if isinstance(item, dict) and item.get("type") == "agent_message":
+                phase_seen = phase_seen or "phase" in item
+                message = item.get("text")
+                if not isinstance(message, str):
+                    continue
                 if not session_ids:
                     raise HandoffValidationError(
                         "malformed_jsonl",
                         "A completed agent message must follow thread.started.",
                     )
                 summary_seen = True
+                if item.get("phase") == "final_answer" and message.strip():
+                    final_seen = True
 
     if len(session_ids) != 1:
         raise HandoffValidationError(
@@ -1801,7 +1805,7 @@ def _parse_jsonl(
         raise HandoffValidationError(
             "cli_reported_failure", "Codex JSONL reported a failed turn."
         )
-    if not summary_seen:
+    if not (final_seen if phase_seen else summary_seen):
         raise HandoffValidationError(
             "missing_final_summary",
             "Codex output did not contain a completed agent message.",
