@@ -263,6 +263,16 @@ def completed_v2_contract(
     return ledger_path, manifest_path, document["ledger"]["source_revision"]["head_sha"]
 
 
+def write_route_facts(path: pathlib.Path, sandbox: str, efforts: dict[str, list[str]]) -> None:
+    """Keep simulated availability independent of registry and role expectations."""
+    path.write_text(json.dumps({
+        "custom_agent_surface": "available",
+        "parent_sandbox_mode": sandbox,
+        "available_models": list(efforts),
+        "reasoning_efforts": efforts,
+    }), encoding="utf-8")
+
+
 def agent_route_document(source_revision: dict[str, str]) -> dict:
     return {
         "agent_route": {
@@ -2800,17 +2810,7 @@ class CliTests(unittest.TestCase):
             document = agent_route_document(init_git_repository(repo_root))
             route_path = root / "route.json"
             facts_path = root / "facts.json"
-            facts_path.write_text(
-                json.dumps(
-                    {
-                        "custom_agent_surface": "available",
-                        "parent_sandbox_mode": "workspace-write",
-                        "available_models": ["gpt-6.1-sol"],
-                        "reasoning_efforts": {"gpt-6.1-sol": ["medium"]},
-                    }
-                ),
-                encoding="utf-8",
-            )
+            write_route_facts(facts_path, "workspace-write", {"gpt-6.1-sol": ["medium"]})
             route_path.write_text(json.dumps(document), encoding="utf-8")
             output = StringIO()
             with redirect_stdout(output):
@@ -2960,17 +2960,7 @@ class CliTests(unittest.TestCase):
             document = agent_route_document(source_revision)
             route_path = root / "route.json"
             facts_path = root / "facts.json"
-            facts_path.write_text(
-                json.dumps(
-                    {
-                        "custom_agent_surface": "available",
-                        "parent_sandbox_mode": "workspace-write",
-                        "available_models": ["gpt-6.1-sol"],
-                        "reasoning_efforts": {"gpt-6.1-sol": ["medium"]},
-                    }
-                ),
-                encoding="utf-8",
-            )
+            write_route_facts(facts_path, "workspace-write", {"gpt-6.1-sol": ["medium"]})
 
             route_path.write_text(json.dumps(document), encoding="utf-8")
             with self.assertRaises(SystemExit):
@@ -3291,17 +3281,7 @@ class CliTests(unittest.TestCase):
             path = root / "route-v2.json"
             facts = root / "facts-v2.json"
             path.write_text(json.dumps(document), encoding="utf-8")
-            facts.write_text(
-                json.dumps(
-                    {
-                        "custom_agent_surface": "available",
-                        "parent_sandbox_mode": "workspace-write",
-                        "available_models": ["gpt-6.1-sol"],
-                        "reasoning_efforts": {"gpt-6.1-sol": ["medium"]},
-                    }
-                ),
-                encoding="utf-8",
-            )
+            write_route_facts(facts, "workspace-write", {"gpt-6.1-sol": ["medium"]})
             output = StringIO()
             with redirect_stdout(output):
                 self.assertEqual(
@@ -3338,14 +3318,9 @@ class CliTests(unittest.TestCase):
             payload["profile_preflight"]["role"] = "loop_v2a_routine_reviewer"
             path, facts = root / "route.json", root / "facts.json"
             path.write_text(json.dumps(document), encoding="utf-8")
-            facts.write_text(json.dumps({
-                "custom_agent_surface": "available",
-                "parent_sandbox_mode": "read-only",
-                "available_models": ["gpt-6.1-sol", "gpt-6-astra"],
-                "reasoning_efforts": {
-                    "gpt-6.1-sol": ["high"], "gpt-6-astra": ["xhigh"],
-                },
-            }), encoding="utf-8")
+            write_route_facts(facts, "read-only", {
+                "gpt-6.1-sol": ["high"], "gpt-6-astra": ["xhigh"],
+            })
             output = StringIO()
             with redirect_stdout(output):
                 self.assertEqual(0, loopctl.main(["agent-route", str(path), "--runtime-facts", str(facts)]))
@@ -3377,12 +3352,7 @@ class CliTests(unittest.TestCase):
                 payload["profile_preflight"]["role"] = "loop_v2a_routine_reviewer"
                 path, facts = root / "route.json", root / "facts.json"
                 path.write_text(json.dumps(document), encoding="utf-8")
-                facts.write_text(json.dumps({
-                    "custom_agent_surface": "available",
-                    "parent_sandbox_mode": "read-only",
-                    "available_models": ["gpt-6.1-sol"],
-                    "reasoning_efforts": {"gpt-6.1-sol": ["high"]},
-                }), encoding="utf-8")
+                write_route_facts(facts, "read-only", {"gpt-6.1-sol": ["high"]})
                 output = StringIO()
                 with redirect_stdout(output):
                     code = loopctl.main([
@@ -3579,12 +3549,7 @@ class CliTests(unittest.TestCase):
                 "code_context_volume": "large", "write_blast_radius": "none",
             })
             path, facts = root / "route.json", root / "facts.json"
-            facts.write_text(json.dumps({
-                "custom_agent_surface": "available",
-                "parent_sandbox_mode": "read-only",
-                "available_models": ["gpt-6-astra"],
-                "reasoning_efforts": {"gpt-6-astra": ["xhigh"]},
-            }), encoding="utf-8")
+            write_route_facts(facts, "read-only", {"gpt-6-astra": ["xhigh"]})
             for preference in (None, "balanced", "quality-first"):
                 with self.subTest(preference=preference):
                     if preference is not None:
@@ -3624,12 +3589,7 @@ class CliTests(unittest.TestCase):
             shutil.copy2(ROOT / "agent-profiles" / "loop_v2a_exceptional_researcher.toml", destination)
             payload["profile_preflight"]["destination_root"] = str(destination)
             path, facts = root / "route.json", root / "facts.json"
-            facts.write_text(json.dumps({
-                "custom_agent_surface": "available",
-                "parent_sandbox_mode": "read-only",
-                "available_models": ["gpt-6-astra"],
-                "reasoning_efforts": {"gpt-6-astra": ["xhigh"]},
-            }), encoding="utf-8")
+            write_route_facts(facts, "read-only", {"gpt-6-astra": ["xhigh"]})
             for preference in (None, "balanced", "quality-first"):
                 with self.subTest(preference=preference):
                     if preference is not None:

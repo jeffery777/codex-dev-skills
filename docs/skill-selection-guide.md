@@ -110,24 +110,17 @@ sidebar organization action; it is not a task creation or navigation adapter.
 
 ## Runtime Entry Boundary
 
-Codex CLI enters shared skills directly. CLI `/agent` exposes
-the shared subagent control plane, while `/new`, `/fork`, `/resume`, and
-`/archive` manage CLI sessions rather than Desktop tasks. Use `/app` or
-`codex app <path>` only when the user intentionally moves the work into the
-ChatGPT desktop app.
+Codex CLI enters shared skills directly. In either runtime, start with the
+current task and use native subagents for bounded work. For daily work, we recommend
+[`--native` for new filesystem installations](../README.md#filesystem-installer).
+It includes review, delivery and shared gates. No separate session adapter is needed for that work.
 
-When shared orchestration has already selected a task,
-`cli-session-handoff` may invoke one explicitly authorized
-`codex exec --json` start or exact-UUID resume. It is not a task selector,
-scheduler, background observer, or Desktop adapter. Its receipt cannot replace
-parent diff inspection, verification, review, or completion evidence.
-
-Once work is in the Desktop surface, add `desktop-project-delivery` or
-`desktop-thread-delegation` only for task, thread, worktree, handoff, or
-scheduling controls. Add `desktop-sidebar-organization` only for an exact
-organization request after fresh list-based discovery. A runtime transition
-never changes the shared objective, authority, verification, review, or
-completion contract.
+For a separate authorized session, use the relevant adapter in the table above.
+Check the [live capability contract](native-runtime-capabilities.md#thread-capability-discovery)
+before dispatch. A CLI `/app` or `codex app <path>` transition does not change
+authority, verification or completion. If the required adapter is absent,
+use a self-contained handoff prompt or continue within the authorized task.
+Keep the parent responsible for integration, review and completion.
 
 ## Review Primitive Or Formal Gate
 
@@ -192,13 +185,9 @@ Use orchestration or delivery skills when Codex must decide or coordinate multip
 - `project-orchestrator` to choose the next safe action, route work, or run a bounded review closure loop.
 - `project-delivery` to advance a bounded objective through implementation, verification, review, docs sync, and PR readiness.
 - `milestone-continuation` to keep a bounded milestone moving across repeated invocations by checking the current task, selecting the next ready task, and stopping at human gates.
-- `cli-session-handoff` only for one selected CLI session mutation after exact
-  authorization and target validation.
-- `desktop-project-delivery` only when the Desktop runtime is intentionally part of the workflow.
-- `desktop-thread-delegation` when the Desktop runtime may open a new thread, but the main thread must still choose the next safe task and retain review or merge gates.
-- `desktop-sidebar-organization` for a concrete Desktop organization request.
-  Resolve IDs from the relevant registry; a reversible reorder needs current
-  complete membership where required, while deletion retains its destructive gate.
+
+For independent tasks and sidebar actions, use the
+[runtime entry rules](#runtime-entry-boundary) and the table above.
 
 Do not add a Desktop-prefixed gate after these entry points. Planning, ordinary
 review, formal review gates, merge readiness, Goal evidence, subagent
@@ -220,27 +209,11 @@ relax their contracts when applicable.
 
 ## Desktop Thread Delegation
 
-Choose `desktop-thread-delegation` only when the active runtime is Codex Desktop and the workflow may continue in the current thread, prepare a handoff prompt, or use a supported Desktop thread action. Desktop thread delegation is Desktop-only runtime behavior, not a Codex CLI guarantee.
-
-Shared subagent delegation remains available independently of this skill.
-Choose this adapter only for a user-owned Desktop task/thread/worktree action or
-Desktop scheduling. The CLI fallback is a paste-ready prompt, task brief,
-continuation prompt, shared subagent packet, or sequential execution path. Do
-not claim that a CLI session can control Desktop tasks unless a documented
-callable is actually present.
-
-Before using a runtime thread callable, record contract evidence consistent
-with [Runtime Compatibility](runtime-compatibility.md):
-
-- runtime thread tool or API contract name, such as `create_thread`,
-  `fork_thread`, `list_threads`, `read_thread`, `wait_threads`,
-  `send_message_to_thread`, `handoff_thread`, or the documented equivalent;
-- underlying tool or API contract version when exposed;
-- `version unavailable` when no version is exposed, plus a verifiable capability source such as the active tool list, connector metadata, official documentation version, or runtime-reported schema;
-- minimal request shape used by the workflow, including required parameters, optional parameters used, and target identity fields;
-- minimal response shape relied on by the workflow, such as created thread identifier, target thread identifier, action status, error shape, lifecycle state, or fallback signal;
-- `last_verified` date for the contract evidence;
-- workflow or adapter mapping to the underlying contract.
+Use `desktop-thread-delegation` only for an authorized Desktop operation on
+a user-owned task. Shared subagent delegation remains available independently.
+Scheduling belongs to `desktop-project-delivery`. See the
+[capability evidence requirements](runtime-compatibility.md) for the callable,
+version or verifiable source, request, response, mapping and verification date.
 
 Validate target identity, permission/auth failures, and the actual response at
 the call site. Current creation responses distinguish an immediate `threadId`

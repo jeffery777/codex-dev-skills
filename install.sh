@@ -44,6 +44,9 @@ usage() {
 Usage:
   ./install.sh list
   ./install.sh install <group>
+  ./install.sh install --native
+  ./install.sh update --native
+  ./install.sh diff --native
   ./install.sh install --all
   ./install.sh update <group>
   ./install.sh update --all
@@ -55,6 +58,10 @@ Usage:
   ./install.sh diff --all
   ./install.sh uninstall <group> --yes
   ./install.sh uninstall --all --yes
+
+--native selects shared review gates, review and delivery for CLI or Desktop.
+It does not select session adapters, Desktop aliases or custom agent profiles.
+Existing managed groups remain installed. Do not combine selectors.
 
 Groups:
   shared-review-gates
@@ -1075,6 +1082,8 @@ expand_groups() {
   local requested="$1" seen="" result="" group dep
   if [[ "$requested" == "--all" || "$requested" == "codex-dev-skills" ]]; then
     requested="$(default_groups | tr '\n' ' ')"
+  elif [[ "$requested" == "--native" ]]; then
+    requested="codex-review-workflow codex-delivery-workflow"
   fi
   for group in $requested; do
     ensure_group "$group"
@@ -2477,6 +2486,7 @@ uninstall_group() {
 
 cmd_list() {
   local group
+  printf '%s\n' 'Use install, update or diff --native for shared review and delivery without session adapters or custom profiles.'
   printf 'codex-dev-skills groups:\n\n'
   for group in $(all_groups); do
     printf '  %s\n    %s\n' "$group" "$(group_description "$group")"
@@ -2543,6 +2553,7 @@ cmd_uninstall() {
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --all) requested="--all"; shift ;;
+      --native) die "--native is not an uninstall selector" ;;
       --yes) yes=1; shift ;;
       --source) [[ $# -ge 2 ]] || die "Missing --source path"; SOURCE_DIR="$2"; shift 2 ;;
       --previous-source) [[ $# -ge 2 ]] || die "Missing --previous-source path"; PREVIOUS_SOURCE_DIR="$2"; shift 2 ;;
@@ -2567,7 +2578,7 @@ cmd_uninstall() {
 }
 
 main() {
-  local cmd="${1:-}" requested="" force=0 group transaction_status=0
+  local cmd="${1:-}" requested="" force=0 group transaction_status=0 selectors=0
   [[ -n "$cmd" ]] || { usage; exit 1; }
   shift || true
 
@@ -2582,16 +2593,25 @@ main() {
     install|update)
       while [[ $# -gt 0 ]]; do
         case "$1" in
-          --all) requested="--all"; shift ;;
           --force) force=1; shift ;;
           --source) [[ $# -ge 2 ]] || die "Missing --source path"; SOURCE_DIR="$2"; shift 2 ;;
           --previous-source) [[ $# -ge 2 ]] || die "Missing --previous-source path"; PREVIOUS_SOURCE_DIR="$2"; shift 2 ;;
-          *) requested="$1"; shift ;;
+          *)
+            selectors=$((selectors + 1))
+            if [[ "$selectors" -gt 1 && ( "$requested" == "--native" || "$1" == "--native" ) ]]; then
+              die "--native cannot be combined with another selector"
+            fi
+            requested="$1"; shift ;;
         esac
       done
       [[ -n "$requested" ]] || die "Usage: ./install.sh $cmd <group> [--source path] [--previous-source path]" ;;
     diff)
       [[ -n "${1:-}" ]] || die "Usage: ./install.sh diff <group>"
+      for group in "$@"; do
+        if [[ "$group" == "--native" && "$#" -ne 1 ]]; then
+          die "--native cannot be combined with another selector"
+        fi
+      done
       requested="$1" ;;
     uninstall) : ;;
     *) usage; die "Unknown command: $cmd" ;;

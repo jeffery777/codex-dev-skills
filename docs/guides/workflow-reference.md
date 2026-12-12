@@ -192,11 +192,21 @@ This is not a general prompt collection. It is a curated set of public, reusable
 
 ## Quick Start
 
-Inspect available install groups:
+日常開發若選擇檔案安裝，建議先用 `--native` 安裝同一任務內的審查與交付流程。
+已使用 Plugin 的同一個設定檔請略過此步驟。獨立工作階段與固定角色可視需要另選。
+
+For everyday work in one CLI or Desktop task, we recommend the following
+filesystem installation. Skip it if this profile already uses the plugin.
 
 ```bash
 ./install.sh list
+./install.sh install --native
 ```
+
+This includes review, delivery and shared gates. Use the next two examples
+as alternatives if you only need one workflow. Delivery alone omits the
+review skills. See the [installation guide](../../README.md#installation)
+for optional adapters and role profiles.
 
 Install CLI-compatible review workflows to get the normal `code-review` and `docs-review` entry points:
 
@@ -1585,15 +1595,8 @@ authority.
 
 ### Filesystem installer
 
-Use the Codex-only installer:
-
-```bash
-./install.sh list
-./install.sh install shared-review-gates
-./install.sh install codex-review-workflow
-./install.sh install codex-delivery-workflow
-./install.sh install codex-cli-session-handoff
-```
+Start with [Quick Start](#quick-start) for the recommended `--native`
+installation. The individual commands below are separate choices.
 
 `./install.sh install --all` installs every non-opt-in group, including Desktop-only workflows; `codex-agent-profiles` remains excluded. Use it only when you want the Desktop group installed too.
 
@@ -1646,20 +1649,22 @@ Check installed state and local differences:
 
 ```bash
 ./install.sh status
-./install.sh diff shared-review-gates
+./install.sh diff --native
+```
+
+For a single group, use `./install.sh diff shared-review-gates`, for example.
+For broader coverage, run the following command.
+
+```bash
 ./install.sh diff --all
 ```
 
 `./install.sh diff --all` checks every non-opt-in group, including Desktop-only workflows; `codex-agent-profiles` remains excluded.
 
-Update installed files from this repository:
-
-```bash
-./install.sh update shared-review-gates
-./install.sh update codex-review-workflow
-./install.sh update codex-delivery-workflow
-./install.sh update codex-cli-session-handoff
-```
+After you check the target and differences, use `./install.sh update --native`
+to update the three shared groups. A same-version update retains other groups.
+A version change must cover every managed group. If the selection omits one,
+stop and check the [update scope](../troubleshooting.md) before proceeding.
 
 `./install.sh update --all` updates every normal group, including Desktop-only workflows,
 and preserves any already-managed profile opt-in. It does not newly install profiles.
