@@ -50,26 +50,21 @@ in the destination runtime; an override argument cannot be assumed to replace
 a custom file's fixed mapping. See the official
 [subagent settings](https://learn.chatgpt.com/docs/agent-configuration/subagents#choosing-models-and-reasoning).
 
-Issue #292 adopts GPT-6 for everyday baseline profiles: Luna-low mechanical,
-Luna-high explorer, Sol-medium balanced and advanced, and Sol-high senior. It
-adds the read-only Sol-high `routine_reviewer` baseline for the
-deep-reviewer class's everyday tier. Deep, security and exceptional baselines
-remain Astra-xhigh. The three separate Astra-xhigh candidates remain qualified
-opt-ins with exact scope, runtime, profile digest and current installed-byte
-requirements. `routine_reviewer` is not a candidate and never satisfies deep
-or security review. This is a user-adopted routing decision, not a claim that
-this repository measured GPT-6 quality, cost, or task success superiority.
+## 查核角色設定
 
-The source change does not install profiles, create or enable a qualification
-store, or change personal configuration. Confirm current installed bytes and
-destination runtime before delegation. Issue #249's dated Astra configuration
-record remains historical; see [the decision and rollback record](astra-xhigh-profile-decision.md).
+以同一份 checkout 的 [registry](../skills/loop-engineering/references/agent-profile-registry.json)
+查角色、等級、`runtime_mapping`、`sandbox_expectation` 和 `candidate_for`。
+從 repository 根目錄執行 `./scripts/project-python scripts/validate-agent-profiles.py`，
+檢查 registry 與 [TOML](../agent-profiles/) 是否一致。來源驗證成功後，
+仍要在目標端核對安裝內容、當次公開能力、有效權限與資格。
 
-Routine read-only review now has an everyday capability requirement and uses
-the dedicated read-only GPT-6.1 Sol-high baseline. Parent/default and sequential
-fallbacks remain model-neutral evidence paths; their use does not prove which
-model the runtime selected. The named GPT-6 baseline profiles themselves do
-not contain a 5.x mapping.
+同一模型與推理深度可用於不同角色。保留角色各自的任務範圍、驗收及資格。
+`routine_reviewer` 只適用一般唯讀審查。候選角色需符合當次環境、範圍、
+設定摘要和已審證據。若無法確認，依既有規則選用合格基準或停止相依工作。
+不要把主代理繼承值或可選模型清單當成固定角色資格。
+詳見 [#413 對照與保留理由](plans/issue-413-native-delegation.md) 和
+[既有採用紀錄](astra-xhigh-profile-decision.md)。
+
 Exceptional selection, including fallback, requires quality-first
 research/orchestration with the classifier's multiple complexity triggers.
 Tier rank and `cost_degraded` are policy labels, not usage or price measurements.
@@ -97,20 +92,12 @@ Reassess after a reasonable correction fails the same core check, when a root
 cause cannot be explained, or when authoritative evidence conflicts. Update the
 bounded task assessment and select a supported, sufficient profile. Examples:
 
-- Clear extraction or mechanical work starts at GPT-6 Luna-low. Ambiguous
-  cross-file reasoning should move to an appropriate GPT-6.1 Sol or stronger role.
-- Exploration starts at GPT-6 Luna-high; ordinary implementation at GPT-6.1
-  Sol-medium; complex bounded implementation may require GPT-6.1 Sol-high senior.
-- Advanced work starts at GPT-6.1 Sol-medium or a qualified Astra-xhigh candidate.
-  If deeper reasoning is needed, use an explicitly supported high-effort task
-  configuration only where the runtime and workflow permit it. It is not an
-  automatic effort-changing controller. The Astra-xhigh implementation candidate
-  still needs its own matching qualification.
-- Deep/security review uses the maintainer-adopted Astra-xhigh baseline. This
-  does not raise every task's required capability tier or qualify a candidate.
-  Max/Ultra are not default escalation targets.
-- 一般交付主代理從 6.1 Sol-medium 開始；複雜規劃／整合可用 high，最困難工作
-  可選 Astra-high。xhigh 仍需具體深度需求及支援的控制介面。
+- Distinguish mechanical extraction from exploratory work. Reclassify when
+  cross-file reasoning or ambiguity changes the task.
+- Keep bounded, senior and advanced implementation separate even when two
+  mappings use the same effort. A higher effort alone cannot satisfy a tier.
+- Use the qualified deep or security route for its risk class. Do not
+  infer qualification from a successful trial or substitute a routine review.
 
 These conditions are decision guidance, not an implemented automatic retry or
 effort-changing controller. Do not alter a fixed profile's bytes/effort in place

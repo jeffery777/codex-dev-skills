@@ -118,21 +118,29 @@ Desktop 使用 repository marketplace source。安裝後開新 chat/session；�
 
 ### Filesystem installer
 
-依需要選一個群組；相依群組會自動帶入：
+在 CLI 或 Desktop 的目前任務內用原生子代理開發、審查與交付，可選：
 
 ```bash
-./install.sh install codex-review-workflow
+./install.sh install --native
 ```
 
-需要實作與交付流程時改選：
+`--native` 一次選取 `codex-review-workflow`、`codex-delivery-workflow` 及相依的
+`shared-review-gates`。單裝交付群組只有審查關卡，缺少審查技能。
+這個選項不會啟用原生工具，也不會提供獨立唯讀隔離或授予審查資格。
 
-```bash
-./install.sh install codex-delivery-workflow
-```
+| 需要的功能 | 選擇 |
+| --- | --- |
+| 只做審查 | `./install.sh install codex-review-workflow` |
+| 只加交付流程 | `./install.sh install codex-delivery-workflow` |
+| 獨立 CLI 工作階段、隔離執行或 App Server 備援 | 另選 `codex-cli-session-handoff` |
+| Desktop 獨立話題、工作樹或側邊欄控制 | 另選 `desktop-delivery-workflow`，會帶入 CLI 備援及舊別名 |
+| 固定子角色與推理深度 | 明確選裝 `codex-agent-profiles`，不含於 `--native` 或 `--all` |
 
-`shared-review-gates` 只提供正式 gates／templates；`desktop-delivery-workflow` 為
-有意使用 Desktop 控制時的可選群組。`codex-cli-session-handoff` 與
-`codex-agent-profiles` 都是額外選擇；profiles 不包含於 `--all`。
+先用 `./install.sh diff --native` 比對，再用 `./install.sh update --native` 更新。
+同版保留既有群組。跨版須涵蓋所有受管群組，若有其他群組，先確認
+`--all` 的範圍。不可混用選擇器，也不支援 `uninstall --native`。
+[選擇依據與模型對照](docs/plans/issue-413-native-delegation.md)。
+
 安裝 profiles 會寫入 runtime TOMLs，須先 preflight、再讀回身分；不會啟用 candidate routing，
 也不會選取或改變目前 chat 的主代理設定。
 `./install.sh install --all`／`./install.sh update --all` 也涵蓋 Desktop 群組，應先確認需要。
@@ -370,12 +378,19 @@ boundary. Manual selection remains available, for example
 `Use code-review on the current working tree.` Selection grants no additional
 edit, delegation or external-write authority.
 
-For filesystem installation, choose `./install.sh install codex-review-workflow`
-or `./install.sh install codex-delivery-workflow`; dependencies are automatic.
-`shared-review-gates` supplies gates/templates without review primitives.
-`desktop-delivery-workflow`, `codex-cli-session-handoff` and
-`codex-agent-profiles` are explicit choices. Profiles are excluded from
-`--all`. Installing profiles writes runtime TOMLs; preflight first and read back
+For native subagents in the current CLI or Desktop task, run
+`./install.sh install --native`. This selects `codex-review-workflow`,
+`codex-delivery-workflow` and `shared-review-gates` in one transaction.
+Delivery alone includes gates without review primitives. This selection grants
+no tools, isolation or reviewer qualification. Use `diff --native` before
+`update --native`. Same-version operations retain existing groups. Cross-version
+updates must cover all managed groups. Check the scope of `--all` first.
+Do not combine selectors. Uninstall requires an existing group or `--all`.
+
+Choose `codex-cli-session-handoff` separately for independent sessions.
+`desktop-delivery-workflow` adds Desktop controls, legacy aliases and the CLI
+fallback. Neither `--native` nor `--all` selects `codex-agent-profiles`.
+Installing profiles writes runtime TOMLs; preflight first and read back
 installed identities. It does not enable candidate routing or select/change
 the current chat's main-agent configuration. `./install.sh install --all` and `./install.sh update --all` include
 Desktop workflows and need an intentional choice.

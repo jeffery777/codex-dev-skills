@@ -34,7 +34,7 @@ INSTALLER_ENV_OVERRIDES = (
 
 
 
-from tests.test_installer_source_integrity import CURRENT_VERSION, InstallerFixture
+from tests.test_installer_source_integrity import CURRENT_CATALOGS, CURRENT_VERSION, InstallerFixture, inventory
 
 
 def tree_snapshot(*roots: pathlib.Path) -> tuple[tuple[str, str, int, bytes], ...]:
@@ -283,6 +283,93 @@ class InstallerBoundaryUnitTests(unittest.TestCase):
                     self.assertEqual("", output.getvalue())
 
 class RuntimeGroupInstallerTests(InstallerFixture):
+    def test_native_install_diff_and_update_share_only_the_engineering_groups(self):
+        result = self.run_installer("install", "--native", "--source", ROOT)
+        self.assertEqual(0, result.returncode, result.stderr)
+        expected = ["codex-delivery-workflow", "codex-review-workflow", "shared-review-gates"]
+        self.assertEqual(expected, json.loads(self.receipt.read_text())["groups"])
+        skills = self.home / ".agents/skills"
+        for name in ("project-delivery", "project-orchestrator", "code-review-deep", "merge-readiness-gate"):
+            self.assertTrue((skills / name / "SKILL.md").is_file(), name)
+        self.assertFalse(list(skills.glob("desktop-*")))
+        self.assertFalse((skills / "cli-session-handoff").exists())
+        self.assertFalse((self.home / ".codex/agents").exists())
+        before = tree_snapshot(self.home, self.state)
+        result = self.run_installer("diff", "--native")
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertCountEqual(expected, re.findall(r"^\[INFO\] Diff (.+)$", result.stdout, re.MULTILINE))
+        self.assertEqual(before, tree_snapshot(self.home, self.state))
+        result = self.run_installer("update", "--source", ROOT, "--native")
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual(expected, json.loads(self.receipt.read_text())["groups"])
+        self.assert_version(CURRENT_VERSION)
+
+    def test_native_refuses_ambiguous_or_destructive_selection_before_writes(self):
+        self.seed(CURRENT_VERSION)
+        before = tree_snapshot(self.home, self.state)
+        for action in ("install", "update", "diff", "uninstall"):
+            for selectors in (("--native", "--all"), ("codex-agent-profiles", "--native"),
+                              ("--native", "--native"), ("--native", "codex-review-workflow")):
+                with self.subTest(action=action, selectors=selectors):
+                    args = (*selectors, "--yes") if action == "uninstall" else selectors
+                    result = self.run_installer(action, *args)
+                    self.assertNotEqual(0, result.returncode)
+                    self.assertIn("--native", result.stderr)
+                    self.assertEqual(before, tree_snapshot(self.home, self.state))
+        result = self.run_installer("uninstall", "--native", "--yes")
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn("not an uninstall selector", result.stderr)
+        self.assertEqual(before, tree_snapshot(self.home, self.state))
+
+    def test_native_preserves_adapters_and_does_not_bypass_version_checks(self):
+        prior = self.seed(CURRENT_VERSION)
+        result = self.run_installer("update", "--native")
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual(prior["groups"], json.loads(self.receipt.read_text())["groups"])
+        self.assert_version(CURRENT_VERSION)
+        before = self.snapshot()
+        result = self.run_installer("update", "--native", "--source", self.old)
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn("cross-version replacement requires all managed groups", result.stderr)
+        self.assertEqual(before, self.snapshot())
+
+    def test_native_update_preserves_opted_in_profiles_and_receipt(self):
+        groups = ["shared-review-gates", "codex-delivery-workflow", "codex-agent-profiles"]
+        self.seed(CURRENT_VERSION, groups=groups)
+        profiles = self.home / ".codex/agents"
+        receipt, = self.state.glob("agent-profile-*.tsv")
+        before = tree_snapshot(profiles)
+        # The fixture sorts by path. The installer writes the same records in catalog order.
+        rows = receipt.read_bytes().splitlines()
+        mode = receipt.lstat().st_mode
+        self.assertTrue(list(profiles.glob("*.toml")))
+        result = self.run_installer("update", "--native")
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual(before, tree_snapshot(profiles))
+        self.assertEqual(mode, receipt.lstat().st_mode)
+        self.assertCountEqual(rows, receipt.read_bytes().splitlines())
+        self.assertCountEqual(groups + ["codex-review-workflow"], json.loads(self.receipt.read_text())["groups"])
+        self.assert_version(CURRENT_VERSION)
+
+    def test_native_upgrade_covers_all_previously_selected_groups(self):
+        groups = ["shared-review-gates", "codex-review-workflow", "codex-delivery-workflow"]
+        self.seed(groups=groups)
+        result = self.run_installer("update", "--native")
+        self.assertEqual(0, result.returncode, result.stderr)
+        updated = json.loads(self.receipt.read_text())
+        self.assertCountEqual(groups, updated["groups"])
+        self.assertEqual(inventory.artifacts(CURRENT_CATALOGS[0], groups), updated["artifacts"])
+        self.assert_version(CURRENT_VERSION)
+
+    def test_native_receipt_failure_restores_gates_only_install(self):
+        self.seed(CURRENT_VERSION, groups=["shared-review-gates"])
+        overrides = self.fake_mv("receipt")
+        before = self.snapshot()
+        result = self.run_installer("install", "--native", overrides=overrides)
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn("injected-receipt", result.stderr)
+        self.assertEqual(before, self.snapshot(), result.stderr)
+
     def test_fresh_cli_group_installs_common_delivery_and_cli_only(self):
         result = self.run_installer("install", "codex-cli-session-handoff")
         self.assertEqual(0, result.returncode, result.stderr)
