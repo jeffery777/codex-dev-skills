@@ -111,7 +111,7 @@ groups:
       - source: workflows/merge-readiness-workflow.md
 
   codex-delivery-workflow:
-    description: Shared loop engineering, planning, bounded implementation, documentation update, task-boundary assessment, and delegated delivery workflows.
+    description: Shared loop engineering, planning, bounded implementation, documentation update, task-boundary assessment, decision and completion reporting, and delegated delivery workflows.
     runtime: shared
     depends_on: [shared-review-gates]
     skills:

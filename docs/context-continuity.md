@@ -26,6 +26,33 @@ Desktop 另開話題需使用者明確要求，向其他話題傳訊需明確許
 這次動作。CLI 隔離執行仍由原協調者核對並整合，不能把發布權交給子工作。
 缺少可用接口時留在原話題，或提供可貼入新話題的交接內容。
 
+## 協調者何時向你回報
+
+需要你決策時，協調者會說明要決定什麼、影響哪些工作、可行選項，以及推薦方案與理由。
+只暫停依賴該決策的部分。每項任務結束時，協調者也會直接回報結果和驗證依據。
+
+| 情況 | 回報範例 |
+| --- | --- |
+| 需要決策 | 「舊版用戶端還在使用這個欄位。可以保留一版或立即移除。我建議保留一版，讓現有用戶端有時間升級。是否採用相容方案？」 |
+| 單項結束，整體未完成 | 「匯入功能已通過單元測試，還沒驗證舊資料。建議接著測試舊格式，因為這是升級時最可能遇到的相容性問題。」 |
+| 目前沒有可執行的工作 | 「建置成功，整合測試仍在排隊。建議等結果出來再判定是否可以交付，因為跨服務行為還沒驗證。」 |
+| 整體完成 | 「任務已完成。新舊格式的匯入和回復測試均已通過，結果符合約定的驗收條件。」 |
+
+子代理與獨立工作者向協調者回報。交接尚未確認時由原協調者向你回報，確認後由接手者負責。
+接手者沿用已告知的結果與待決問題。建議不會擴大授權，已授權的下一步可直接繼續。
+
+## User reports
+
+The Orchestrator reports to you when a decision is needed and at task end.
+Expect a specific question, options, consequences, a recommendation and its
+reason. At a task boundary, expect the result and verification. If work
+remains, the Orchestrator recommends the next action or development item
+and explains why. A pending dependency is not completion. Once all agreed
+criteria are verified, the Orchestrator explicitly reports completion and
+does not propose unrelated work. The source reports until verified acceptance,
+then the successor takes over. Workers report to their coordinator.
+See [Orchestrator reporting](../policies/context-continuity-policy.md#orchestrator-reporting).
+
 ## Task boundaries
 
 The Orchestrator checks the plan and evidence before each task and after

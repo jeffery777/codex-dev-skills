@@ -109,6 +109,32 @@ def is_untracked_python_bytecode_cache(path: pathlib.Path) -> bool:
 
 
 class NativeRuntimeContractDocsTests(unittest.TestCase):
+    def test_orchestrator_reporting_survives_packaging_and_handoff(self):
+        for root in (ROOT, ROOT / "plugin/codex-dev-skills"):
+            policy = (root / "policies/context-continuity-policy.md").read_text()
+            section = policy.split("## Orchestrator reporting", 1)[1].split("\n## ", 1)[0]
+            text = " ".join(section.split())
+            for rule in (
+                "Decision needed", "Recommend one", "Objective unfinished",
+                "next concrete step or development item", "why it comes first",
+                "Objective complete", "say explicitly that the task is complete",
+                "Until acceptance, the source reports", "the successor owns reporting",
+            ):
+                self.assertIn(rule, text)
+            for name in ("project-orchestrator", "project-delivery", "task-continuation",
+                         "milestone-continuation", "loop-engineering"):
+                with self.subTest(root=root, skill=name):
+                    skill = (root / "skills" / name / "SKILL.md").read_text()
+                    self.assertIn("context-continuity-policy.md", skill)
+                    self.assertIn("Orchestrator reporting", skill.split("## Output", 1)[1])
+            templates = root / "templates/orchestration"
+            for name, marker in (
+                ("current-task-summary", "If verified complete"),
+                ("next-session-prompt", "Last user update"),
+                ("task-continuation-report", "preferred-option-and-why"),
+            ):
+                self.assertIn(marker, (templates / (name + ".template.md")).read_text())
+
     def test_contract_covers_capability_families_and_authority(self) -> None:
         contract = read("docs/native-runtime-capabilities.md")
 

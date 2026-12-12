@@ -46,9 +46,15 @@ worktree changes), verification limits and next action self-contained. -->
 
 - `<risk>`
 
+## User Report
+
+- Last update and evidence: `<what-the-user-was-told-and-what-was-verified>`
+- Decision if needed: `<question-options-effects-recommendation-and-reason>`
+
 ## Recommended Next Step
 
-- `<next-smallest-safe-task>`
+- If unfinished: `<next-action-or-development-item-and-why-first>`
+- If verified complete: `<explicit-completion-and-evidence>`. Omit further work.
 
 ## Next Loop Decision
 

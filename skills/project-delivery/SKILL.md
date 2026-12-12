@@ -31,7 +31,7 @@ tool-driven orchestration, read
 `${CODEX_TEMPLATES_DIR:-$HOME/.codex/templates}/orchestration/policies/code-mode-tool-orchestration-policy.md`
 after filesystem installation.
 
-Context continuity: at task boundaries in a multi-task objective,
+Context continuity: for user decisions and task-end reports, at multi-task boundaries,
 when unfinished review/fix rounds reach the configured
 threshold, context drift appears, or fresh rollover is assessed, read
 `../../policies/context-continuity-policy.md` relative to this skill in source
@@ -155,6 +155,11 @@ affected boundary; always repeat complete exact-head Merge Review for a changed
 change-request head.
 
 ## Output
+
+Apply **Orchestrator reporting** in the context-continuity policy. Report to
+the user at a decision or task end. Explain the recommended choice or next
+step and why. For a verified final objective, state completion without
+inventing another task. Workers return evidence to the Orchestrator.
 
 - Delivery status
 - Files changed

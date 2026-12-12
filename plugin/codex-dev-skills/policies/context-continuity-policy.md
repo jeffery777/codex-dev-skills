@@ -1,8 +1,40 @@
 # Context Continuity And Fresh Rollover Policy
 
-Use this policy after a long-running bounded objective accumulates review/fix
+Apply the reporting rules to every orchestrated task. Assess context when
+a long-running bounded objective accumulates review/fix
 rounds, repeated exploration, stale assumptions, a phase boundary, or other
 evidence that the current context may no longer be efficient.
+
+## Orchestrator reporting
+
+The current Orchestrator must report directly to the user when a user
+decision is needed and at the end of each assigned task. Use the user's
+language and the active conversation. An internal log or a worker's reply
+does not satisfy this duty. Combine coincident reports into one.
+
+- **Decision needed.** State the precise question, why it matters now and
+  what depends on it. Explain feasible options and their effects. Recommend
+  one and give the evidence or trade-off behind it. If there is only one
+  safe path, explain why. Ask only for the missing decision. Pause dependent
+  actions and continue authorized independent work.
+- **Objective unfinished.** At a task boundary, interruption or handoff,
+  report the result, verification and remaining work or blocker. Recommend
+  the next concrete step or development item and explain why it comes first.
+  For a pending dependency, name the unblock action or condition to recheck.
+  Continue authorized work without asking again. A suggestion outside the
+  objective conveys no authority to start it.
+- **Objective complete.** Only after verifying all agreed completion criteria,
+  say explicitly that the task is complete. Give concise outcome evidence
+  and any relevant limitations. Omit speculative follow-up work and requests
+  for another decision. No ready task, a queued session or a worker's success
+  alone cannot establish completion.
+
+Workers report to the Orchestrator. Until acceptance, the source reports
+handoff status and unresolved decisions without resuming writes. Record the
+last user-facing update and pending decision in the handoff brief. After
+verified acceptance, the successor owns reporting. Avoid repeating an
+unchanged request or treating silence as approval. A report does not grant
+permission to send messages to another session or external service.
 
 ## Assessment Trigger
 

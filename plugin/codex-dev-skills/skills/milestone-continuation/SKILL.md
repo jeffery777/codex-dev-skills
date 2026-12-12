@@ -16,6 +16,10 @@ Code Mode tool orchestration: follow
 `${CODEX_TEMPLATES_DIR:-$HOME/.codex/templates}/orchestration/policies/code-mode-tool-orchestration-policy.md`
 after filesystem installation.
 
+For Orchestrator reporting, use `../../policies/context-continuity-policy.md`
+in source or plugin checkouts. For filesystem installs, use
+`${CODEX_TEMPLATES_DIR:-$HOME/.codex/templates}/orchestration/policies/context-continuity-policy.md`.
+
 ## Purpose
 
 Use this skill when a bounded milestone, such as `MVP1`, should keep advancing across repeated Codex invocations until the milestone is complete or the next human gate is reached.
@@ -76,7 +80,8 @@ Desktop app task/thread tools.
 - Do not select tasks with unclear source of truth, unmet dependencies, unclear ownership, material risk, or product ambiguity.
 - Do not expand scope merely because the runtime is scheduled to wake up again.
 - If multiple tasks are ready, choose the one with the smallest blast radius and clearest verification.
-- If no ready task exists, prepare a clear human-gate report instead of inventing work.
+- If no ready task exists, verify completion or identify the blocked dependency.
+  Ask for a decision only when the user must resolve it.
 
 ## Runtime Scheduling
 
@@ -115,6 +120,11 @@ Stop before continuing, delegating, or mutating when the next step involves:
 - unpublished Desktop internals, private runtime state, UI scraping, daemons, sidecars, app-server clients, or unsupported runtime adapters.
 
 ## Output
+
+Apply **Orchestrator reporting** in the context-continuity policy. Report to
+the user at a decision or task end. Explain the recommended choice or next
+step and why. For a verified final objective, state completion without
+inventing another task. Workers return evidence to the Orchestrator.
 
 - Current milestone status
 - Current task status

@@ -13,6 +13,15 @@ Use `task-continuation` for this bounded continuation task.
 - Receiving responsibility: `<delivery owner | bounded worker | read-only reviewer>`
 - Ownership: `<assigned files/artifacts; verified transfer when required>`
 
+## Reporting Handoff
+
+- Last user update: `<outcome-and-evidence-already-reported>`
+- Pending decision: `<question-options-recommendation-and-reason-if-any>`
+
+The source reports until verified acceptance. The successor then reports
+user decisions and task outcomes. Workers report to the Orchestrator.
+Do not repeat an unchanged request or infer permission from silence.
+
 ## Read First
 
 以目前 repository／Git 證據核對狀態；依指令優先序處理要求。舊文件或交接

@@ -13,7 +13,7 @@ tool-driven orchestration, read
 `${CODEX_TEMPLATES_DIR:-$HOME/.codex/templates}/orchestration/policies/code-mode-tool-orchestration-policy.md`
 after filesystem installation.
 
-Context continuity: at task boundaries in a multi-task objective,
+Context continuity: for user decisions and task-end reports, at multi-task boundaries,
 when unfinished review/fix rounds reach the configured
 threshold, context drift appears, or fresh rollover is assessed, read
 `../../policies/context-continuity-policy.md` relative to this skill in source
@@ -225,6 +225,11 @@ If evidence is incomplete, weak, indirect, or contradictory, continue gathering 
 
 ## Output
 
+Apply **Orchestrator reporting** in the context-continuity policy. Report to
+the user at a decision or task end. Explain the recommended choice or next
+step and why. For a verified final objective, state completion without
+inventing another task. Workers return evidence to the Orchestrator.
+
 Report changes since the last verified baseline; link still-current evidence
 instead of repeating its contents. Include enough evidence for the next decision.
 
@@ -236,5 +241,5 @@ instead of repeating its contents. Include enough evidence for the next decision
 - Verification run and result
 - Review or formal gate evidence, if used
 - Loop iteration result: `continue`, `handoff-prepared`, `blocked-by-human-gate`, or `complete`
-- Next selected task or required human decision
+- Next selected task or required human decision, if unfinished
 - Residual risk

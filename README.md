@@ -181,6 +181,10 @@ installer。新 receipt 綁定完整 targets 與每檔內容；舊 `installed.js
 <a id="codex-desktop-delegated-delivery"></a>
 ## 原生委派與獨立任務
 
+需要你決策或每項任務結束時，協調者會[向你回報](docs/context-continuity.md#協調者何時向你回報)。
+有待決事項會列出選項、推薦方案及理由。整體尚未完成時會建議下一步及原因，
+全部驗收通過後則明確回報任務已完成。
+
 長期專案在每項工作開始前與驗收後，由 Orchestrator 依下一項已授權任務的規模、
 可否獨立處理及目前上下文狀況[評估接續方式](docs/context-continuity.md)。
 獨立工作者回報原協調者。若要換人接手，原協調者先停止寫入，新話題核對交接紀錄、
@@ -418,6 +422,11 @@ Check the target with `./install.sh status`, then use `./install.sh diff --orche
 before `./install.sh update --orchestrated`. For a version change with managed
 profiles, verify the full scope and use `--all`. Do not combine workflow
 selectors or use them for uninstall.
+
+The Orchestrator [reports to you](docs/context-continuity.md#user-reports)
+when you need to decide and at task end. It explains the options, recommended
+choice and reason. It recommends the next step with a reason for unfinished
+work and states completion when the agreed objective is verified.
 
 Before each task and after acceptance, the Orchestrator
 [assesses the next authorized task](docs/context-continuity.md), its size,
