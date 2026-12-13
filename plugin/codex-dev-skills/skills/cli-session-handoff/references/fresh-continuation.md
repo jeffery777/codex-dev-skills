@@ -15,6 +15,12 @@ owner. Never pass a worker assessment to `fresh-continuation`.
 The successor must validate the checkpoint and assigned scope read-only before
 acceptance. The parent retains integration for an isolated clone.
 
+Apply Recipient verification from the shared context policy. A CLI request
+or session ID alone cannot verify model and reasoning effort. If a required
+value cannot be checked before writes, keep the task with the current owner
+before dispatch. An isolated clone still requires parent verification.
+After an uncertain start, reconcile the original ledger entry before recovery.
+
 For an ordered project, follow Ordered project handoffs before dispatch and
 acceptance. The CLI appends the full project_plan as data and checks the
 combined prompt. The caller and recipient must separately compare the

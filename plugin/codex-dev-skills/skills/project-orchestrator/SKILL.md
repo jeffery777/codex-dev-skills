@@ -169,7 +169,10 @@ Keep its clean-source, exact-head and integration checks unchanged.
 2. Classify the request as a single task, bounded delivery objective, review, follow-up, continuation, or safety-blocked/ambiguous work.
 3. Select the smallest safe next action and the appropriate skill or workflow.
 4. Choose execution mode: current session, shared subagents, sequential fallback, Desktop control-plane handoff, or stop for human decision.
-5. Integrate or inspect results before advancing.
+5. Apply Recipient verification in the context policy before dispatch and
+   acceptance. Bind model and reasoning effort evidence to the actual recipient.
+   Reuse existing authority only for the same action, target, scope and effect.
+   Integrate or inspect results before advancing.
 6. Run relevant verification and the review primitive or formal gate that matches the current stage.
 7. Prepare continuation or readiness evidence when useful.
 8. Before each task and after accepting it, assess the next ready task within
