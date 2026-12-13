@@ -9,6 +9,16 @@ worktree changes), verification limits and next action self-contained. -->
 
 `<bounded-objective>`
 
+## Multi-stage continuity
+
+- Verified plan source and revision: `<source and revision>`
+- Full ordered project_plan: `<attach snapshot and compare both digests>`
+- First unfinished stage, next packet and reason: `<id, action, why or unblock condition>`
+- Acceptance: `<actual recipient, revision, responsibilities and reporting duties>`
+
+Keep every stage visible. Expand only the assigned packet. Verify live
+authority independently. A worker cannot assume project ownership.
+
 ## Ledger References
 
 - Loop spec: `<path>`

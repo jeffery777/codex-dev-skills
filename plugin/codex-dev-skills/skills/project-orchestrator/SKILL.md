@@ -163,6 +163,9 @@ Keep its clean-source, exact-head and integration checks unchanged.
    ownership, phase, policy, environment, and evidence dependencies. Reuse reads
    and reviews only while those bindings match; re-read affected sources after
    drift and reground fully when provenance or freshness is uncertain.
+   For multi-stage work, persist the full ordered plan at intake and update it
+   after each decision and task. Follow Ordered project handoffs in the context
+   policy. Reconcile all stages before resuming, transferring or closing.
 2. Classify the request as a single task, bounded delivery objective, review, follow-up, continuation, or safety-blocked/ambiguous work.
 3. Select the smallest safe next action and the appropriate skill or workflow.
 4. Choose execution mode: current session, shared subagents, sequential fallback, Desktop control-plane handoff, or stop for human decision.

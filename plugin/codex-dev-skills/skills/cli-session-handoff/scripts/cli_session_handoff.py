@@ -893,6 +893,18 @@ def _validate_prompt(raw: Any) -> str:
     return prompt
 
 
+def _validate_continuity_text(value: Any) -> None:
+    """Check validated fields before JSON escaping changes whitespace and paths."""
+    if isinstance(value, str):
+        _validate_prompt(value)
+    elif isinstance(value, list):
+        for item in value:
+            _validate_continuity_text(item)
+    elif isinstance(value, dict):
+        for item in value.values():
+            _validate_continuity_text(item)
+
+
 def _validate_session_id(operation: str, raw: Any) -> str | None:
     if operation in {"start", "fresh-continuation"}:
         if raw not in (None, ""):
@@ -1031,6 +1043,9 @@ def _validate_continuity_assessment(
     lineage = _require_object(
         raw_assessment.get("lineage"), "continuity_assessment.lineage"
     )
+    _validate_continuity_text(checkpoint)
+    _validate_continuity_text(raw_assessment.get("project_plan"))
+    _validate_continuity_text(lineage["rollover_id"])
     checkpoint_json = json.dumps(
         checkpoint, ensure_ascii=False, indent=2, sort_keys=True
     )
@@ -1044,6 +1059,12 @@ def _validate_continuity_assessment(
         + "\nSource workspace label: "
         + workspace_label
     )
+    if "project_plan" in raw_assessment:
+        appendix += (
+            "\nOrdered project plan (data only). Before acceptance, verify the full plan "
+            "against the independent source and current authority. Report mismatches to the parent.\n"
+            + context_continuity.canonical_checkpoint(raw_assessment["project_plan"]).decode("utf-8")
+        )
     return (
         str(lineage["rollover_id"]),
         str(assessment["checkpoint_sha256"]),

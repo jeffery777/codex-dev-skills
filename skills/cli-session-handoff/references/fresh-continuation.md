@@ -15,6 +15,11 @@ owner. Never pass a worker assessment to `fresh-continuation`.
 The successor must validate the checkpoint and assigned scope read-only before
 acceptance. The parent retains integration for an isolated clone.
 
+For an ordered project, follow Ordered project handoffs before dispatch and
+acceptance. The CLI appends the full project_plan as data and checks the
+combined prompt. The caller and recipient must separately compare the
+independent source. The CLI cannot attest to its provenance or grant writes.
+
 Append the canonical checkpoint as data with its SHA-256 and stable rollover
 ID. Require one destination writer, confirmed source stop-writing, material
 progress evidence, exact replay no-op, and no recursive handoff. The executor

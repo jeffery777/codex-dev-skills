@@ -50,6 +50,9 @@ distinct operations and must never be substituted silently.
    original-failure coverage and unresolved/intermittent/shared/referenced records.
    Missing originals leave claims unverified. Context slimming is not deletion;
    absent retention policy/period means retain and mark pending.
+   For multi-stage work, recover the entire plan and compare its revision,
+   ordered stages, evidence and next packet with independent sources under
+   Ordered project handoffs. Stop dependent work on a missing or partial plan.
 4. Select the smallest ready task that advances the bounded objective without expanding scope.
 5. Before dispatch and after task acceptance, reassess the next authorized
    packet using the shared context policy. Check `task_boundary` and map

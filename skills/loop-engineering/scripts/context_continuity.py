@@ -103,6 +103,7 @@ def _validate_checkpoint(value: Any, objective_id: str) -> tuple[dict[str, Any] 
         "checkpoint",
         {
             "checkpoint_id",
+            "project_plan_sha256",
             "objective_id",
             "repository_id",
             "branch",
@@ -218,7 +219,81 @@ def _next_task(value: Any) -> dict[str, Any] | None:
     return task
 
 
-def assess(document: dict[str, Any]) -> dict[str, Any]:
+def _project_plan(
+    root: dict[str, Any], checkpoint: dict[str, Any] | None, task: dict[str, Any] | None,
+    expected_plan: dict[str, Any] | None,
+) -> dict[str, Any] | None:
+    """Reconcile the ordered snapshot before routing, including blocked boundaries."""
+    bound = checkpoint is not None and "project_plan_sha256" in checkpoint
+    if "project_plan" not in root and not bound and expected_plan is None:
+        return None
+    if "task_boundary" not in root:
+        raise ContinuityContractError("project_plan requires a task boundary")
+    plan = _object(root.get("project_plan"), "project_plan", {
+        "source", "revision", "coordinator", "repository_id", "objective_id", "goal", "acceptance", "stages",
+        "decisions", "authority", "pending", "reporting", "last_report", "next_reason", "next_packet",
+    })
+    for key in ("source", "revision", "goal", "acceptance", "authority", "reporting", "last_report"):
+        _string(plan.get(key), f"project_plan.{key}")
+    for key in ("repository_id", "objective_id"):
+        if plan.get(key) != root[key]:
+            raise ContinuityContractError(f"project_plan.{key} mismatch")
+    if plan.get("coordinator") != root["ownership"]["source_writer"]:
+        raise ContinuityContractError("project plan coordinator mismatch")
+    for key in ("decisions", "pending"):
+        _bounded_strings(plan.get(key), f"project_plan.{key}")
+    stages = plan.get("stages")
+    if not isinstance(stages, list) or not 1 <= len(stages) <= 128:
+        raise ContinuityContractError("project_plan requires 1 to 128 ordered stages")
+    completed, remaining = [], []
+    first = None
+    for raw in stages:
+        stage = _object(raw, "stage", {"id", "work", "acceptance", "owner", "status", "evidence"})
+        name = _string(stage.get("id"), "stage.id")
+        if ":" in name or name.strip() != name or name in completed or name in remaining:
+            raise ContinuityContractError("stage IDs must be unique and trimmed")
+        for key in ("work", "acceptance", "owner"):
+            _string(stage.get(key), f"stage.{key}")
+        state = _enum(stage.get("status"), "stage.status", {"completed", "active", "pending", "blocked"})
+        _bounded_strings(stage.get("evidence"), "stage.evidence", required=state != "pending")
+        if first is not None and state != "pending":
+            raise ContinuityContractError("later stages must remain pending")
+        if state == "completed":
+            completed.append(name)
+        else:
+            remaining.append(name)
+            if first is None:
+                first = stage
+    if first is None:
+        if (task or checkpoint or plan["pending"]
+                or any(k not in plan or plan[k] is not None for k in ("next_packet", "next_reason"))):
+            raise ContinuityContractError("finished plan conflicts with outstanding work")
+    else:
+        _string(plan.get("next_reason"), "project_plan.next_reason")
+        packet = _string(plan.get("next_packet"), "project_plan.next_packet")
+        if not packet.startswith(first["id"] + ": ") or not packet.split(": ", 1)[1].strip():
+            raise ContinuityContractError("next packet must identify the first unfinished stage")
+        if not task or task["objective_id"] != root["objective_id"] or task["packet"] != packet:
+            raise ContinuityContractError("next task must match the project plan")
+        if task["ready"] != (first["status"] != "blocked"):
+            raise ContinuityContractError("next task readiness conflicts with stage status")
+    if len(canonical_checkpoint(plan)) > 32 * 1024:
+        raise ContinuityContractError("project plan exceeds 32 KiB")
+    digest = checkpoint_sha256(plan)
+    if expected_plan is not None and plan != expected_plan:
+        raise ContinuityContractError("project plan differs from independent source")
+    if checkpoint is not None and (
+        checkpoint.get("project_plan_sha256") != digest or checkpoint["completed"] != completed
+        or checkpoint["remaining"] != remaining or checkpoint["next_packet"] != plan["next_packet"]
+    ):
+        raise ContinuityContractError("checkpoint does not bind the ordered project plan")
+    return {"sha256": digest, "completed": completed, "remaining": remaining,
+            "next_stage": first["id"] if first else None, "source_compared": expected_plan is not None}
+
+
+def assess(
+    document: dict[str, Any], *, expected_plan: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     root = _object(
         document,
         "document",
@@ -229,6 +304,7 @@ def assess(document: dict[str, Any]) -> dict[str, Any]:
             "repository_id",
             "review_fix",
             "task_boundary",
+            "project_plan",
             "signals",
             "runtime",
             "worktree",
@@ -328,6 +404,8 @@ def assess(document: dict[str, Any]) -> dict[str, Any]:
             raise ContinuityContractError(
                 "checkpoint worktree_state must match the assessment"
             )
+
+    plan = _project_plan(root, checkpoint, task, expected_plan)
 
     lineage = _object(
         root.get("lineage"),
@@ -528,6 +606,8 @@ def assess(document: dict[str, Any]) -> dict[str, Any]:
         "violations": violations,
         "valid_decisions": sorted(DECISIONS),
     }
+    if plan is not None:
+        result["project_plan"] = plan
     if at_boundary:
         result["execution_mode"] = execution_mode or {
             "continue-current-context": "continue-current-session",

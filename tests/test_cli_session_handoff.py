@@ -1640,6 +1640,47 @@ class CliSessionHandoffTests(unittest.TestCase):
             response["result"]["destination_writer_runtime_id"],
         )
 
+    def test_fresh_continuation_transports_the_complete_ordered_plan(self):
+        assessment = self.continuity_assessment()
+        plan = assessment["project_plan"] = {
+            "source": "approved plan", "revision": "r1", "goal": "safe recovery",
+            "objective_id": assessment["objective_id"], "repository_id": assessment["repository_id"],
+            "coordinator": "source", "acceptance": "review and verify", "decisions": [],
+            "pending": [], "authority": "read only", "last_report": "implementation verified",
+            "reporting": "return evidence to parent", "next_packet": "review: inspect",
+            "next_reason": "independent check before verification",
+            "stages": [{"id": name, "work": name, "owner": "team", "acceptance": "checks pass",
+                        "status": "completed" if i == 0 else "pending",
+                        "evidence": ["tests@r1"] if i == 0 else []}
+                       for i, name in enumerate(("implementation", "review", "verify"))],
+        }
+        encoded = json.dumps(plan, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+        assessment["checkpoint"].update(project_plan_sha256=hashlib.sha256(encoded.encode()).hexdigest(),
+                                        remaining=["review", "verify"], next_packet=plan["next_packet"])
+        assessment["task_boundary"] = {"event": "after-task", "next_task": {
+            "objective_id": assessment["objective_id"], "packet": plan["next_packet"],
+            "ready": True, "kind": "integrated", "context_demand": "large"}}
+        for sample, reason in (("Bearer\tfixture", "sensitive_input"),
+                               (r"C:\example\.codex\auth.json", "forbidden_prompt")):
+            for section in ("checkpoint", "project_plan"):
+                with self.subTest(section=section, reason=reason):
+                    unsafe = copy.deepcopy(assessment)
+                    if section == "checkpoint":
+                        unsafe["checkpoint"]["verification"] = [sample]
+                    else:
+                        unsafe["project_plan"]["stages"][0]["evidence"] = [sample]
+                        unsafe["checkpoint"]["project_plan_sha256"] = (
+                            handoff.context_continuity.checkpoint_sha256(unsafe["project_plan"])
+                        )
+                    stopped = self.execute(request=self.request(operation="fresh-continuation",
+                                                                continuity_assessment=unsafe))
+                    self.assertEqual(reason, stopped["failure_class"])
+                    self.assertFalse(self.capture.exists())
+        response = self.execute(request=self.request(operation="fresh-continuation",
+                                                     continuity_assessment=assessment))
+        self.assertEqual("completed", response["status"], response)
+        self.assertIn(encoded, self.prompt_capture.read_text(encoding="utf-8"))
+
     def test_task_boundary_routes_worker_separately_from_successor(self) -> None:
         assessment = self.continuity_assessment()
         assessment["review_fix"]["completed_rounds"] = 0
