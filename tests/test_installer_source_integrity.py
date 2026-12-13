@@ -315,6 +315,11 @@ exec "''' + real + '''" "$@"
         result = self.run_installer("update", "--all", "--source", target_source)
         self.assertEqual(0, result.returncode, result.stderr)
         self.assert_version(target_version)
+        if target_revision is not None and version == target_version:
+            updated = json.loads(self.receipt.read_text())["source"]
+            self.assertEqual(target_revision, updated["revision"])
+            self.assertEqual(target["catalog_sha256"], updated["catalog_sha256"])
+            self.assert_runtime_payload(target_source)
         if version in {"0.41.1", "0.41.2"}:
             self.assert_runtime_payload(target_source)
         if sentinel is not None:
@@ -775,6 +780,54 @@ exec "''' + real + '''" "$@"
         selected, identity = inventory.load_source(source, REGISTRY["catalogs"])
         self.assertEqual(added, selected)
         self.assertEqual(revision, identity["revision"])
+
+    def test_issue421_handoff_mapping(self):
+        revision = "9692b8cb061a182ca3dc705f960f64e005bc8a41"
+        prior = json.loads(subprocess.check_output(
+            ["git", "-C", str(ROOT), "show", f"{revision}:installer/source-catalogs.json"]))
+        self.assertEqual(29, len(prior["catalogs"]))
+        self.assertEqual(prior["catalogs"], REGISTRY["catalogs"][:29])
+        old, new = REGISTRY["catalogs"][28:30]
+        self.assertEqual(revision, new["reviewed_revision"])
+        self.assertEqual("0.42.0", new["version"])
+        self.assertNotIn(new["catalog_sha256"], [c["catalog_sha256"] for c in prior["catalogs"]])
+        self.assertEqual(old["core"], new["core"])
+        source = self.fixed_source(revision)
+        self.assertEqual(new, inventory.load_source(source, REGISTRY["catalogs"])[0])
+        expected = json.loads(json.dumps(old["groups"]))
+        changed = set()
+        for group in expected.values():
+            for artifact in group["artifacts"]:
+                for path, record in artifact["files"].items():
+                    relative = Path(artifact["source"]) / path
+                    digest = hashlib.sha256((source / relative).read_bytes()).hexdigest()
+                    if digest != record["sha256"]:
+                        changed.add(relative.as_posix())
+                        record["sha256"] = digest
+        self.assertEqual(expected, new["groups"])
+        self.assertEqual(changed, {
+            "policies/context-continuity-policy.md",
+            "skills/cli-session-handoff/references/fresh-continuation.md",
+            "skills/cli-session-handoff/scripts/cli_session_handoff.py",
+            "skills/desktop-thread-delegation/references/fresh-rollover.md",
+            "skills/loop-engineering/scripts/context_continuity.py",
+            "skills/loop-engineering/scripts/loopctl.py",
+            "skills/project-orchestrator/SKILL.md",
+            "skills/task-continuation/SKILL.md",
+            "templates/orchestration/context-continuity.template.yaml",
+            "templates/orchestration/current-task-summary.template.md",
+            "templates/orchestration/implementation-plan.template.md",
+            "templates/orchestration/loop-handoff-prompt.template.md",
+            "templates/orchestration/next-session-prompt.template.md",
+            "templates/orchestration/task-continuation-report.template.md",
+        })
+
+    def test_issue421_same_version_roundtrip(self):
+        self.assert_core_transition("0.42.0", "076f02918b776e19ddd795e4c7e2d9a555ee5aa9", 31,
+                                    target_revision="9692b8cb061a182ca3dc705f960f64e005bc8a41")
+
+    def test_issue421_receipt_failure_restores_tree(self):
+        self.assert_receipt_fault_restores_tree("0.42.0", "076f02918b776e19ddd795e4c7e2d9a555ee5aa9")
 
     def test_issue419_mapping_only_changes_gitnexus_payload(self):
         revision = "076f02918b776e19ddd795e4c7e2d9a555ee5aa9"
