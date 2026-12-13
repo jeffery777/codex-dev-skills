@@ -23,6 +23,12 @@ brief with its checkpoint digest binding. Apply Ordered project handoffs
 before dispatch and acceptance. Compare the independently located plan and
 record both digests, actual recipient, responsibility and reporting duties.
 
+Apply Recipient verification from the shared context policy. Check the
+receiving turn's model and reasoning effort against required values through
+supported readback. A project default or ready thread ID cannot prove them.
+If required evidence is unavailable, keep acceptance pending and do not
+dispatch a replacement. A preference alone does not block acceptance.
+
 After dispatch, the source performs no further repository writes and the
 destination's ownership remains pending. Its first actions are read-only
 `git branch --show-current` and `git rev-parse HEAD` checks against the

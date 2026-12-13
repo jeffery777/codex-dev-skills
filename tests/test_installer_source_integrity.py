@@ -781,6 +781,44 @@ exec "''' + real + '''" "$@"
         self.assertEqual(added, selected)
         self.assertEqual(revision, identity["revision"])
 
+    def test_issue423_recipient_mapping(self):
+        revision = "82ae4b9e6dd77be09eb6ca3389b21cdfc5e67f44"
+        prior = json.loads(subprocess.check_output(
+            ["git", "-C", str(ROOT), "show", f"{revision}:installer/source-catalogs.json"]))
+        self.assertEqual(30, len(prior["catalogs"]))
+        self.assertEqual(prior["catalogs"], REGISTRY["catalogs"][:30])
+        old, new = REGISTRY["catalogs"][29:31]
+        self.assertEqual(revision, new["reviewed_revision"])
+        self.assertEqual(old["version"], new["version"])
+        self.assertEqual(old["core"], new["core"])
+        self.assertNotIn(new["catalog_sha256"], [c["catalog_sha256"] for c in prior["catalogs"]])
+        source = self.fixed_source(revision)
+        self.assertEqual(new, inventory.load_source(source, REGISTRY["catalogs"])[0])
+        expected = json.loads(json.dumps(old["groups"]))
+        changed = set()
+        for group in expected.values():
+            for artifact in group["artifacts"]:
+                for path, record in artifact["files"].items():
+                    relative = Path(artifact["source"]) / path
+                    digest = hashlib.sha256((source / relative).read_bytes()).hexdigest()
+                    if digest != record["sha256"]:
+                        changed.add(relative.as_posix())
+                        record["sha256"] = digest
+        self.assertEqual(expected, new["groups"])
+        self.assertEqual(changed, {
+            "policies/context-continuity-policy.md",
+            "skills/cli-session-handoff/references/fresh-continuation.md",
+            "skills/desktop-thread-delegation/references/fresh-rollover.md",
+            "skills/project-orchestrator/SKILL.md",
+        })
+
+    def test_issue423_same_version_roundtrip(self):
+        self.assert_core_transition("0.42.0", "9692b8cb061a182ca3dc705f960f64e005bc8a41", 31,
+                                    target_revision="82ae4b9e6dd77be09eb6ca3389b21cdfc5e67f44")
+
+    def test_issue423_receipt_failure_restores_tree(self):
+        self.assert_receipt_fault_restores_tree("0.42.0", "9692b8cb061a182ca3dc705f960f64e005bc8a41")
+
     def test_issue421_handoff_mapping(self):
         revision = "9692b8cb061a182ca3dc705f960f64e005bc8a41"
         prior = json.loads(subprocess.check_output(

@@ -650,6 +650,30 @@ class NativeRuntimeContractDocsTests(unittest.TestCase):
             with self.subTest(marker=marker):
                 self.assertIn(marker, cli)
 
+    def test_recipient_verification_precedes_transfer_on_both_surfaces(self) -> None:
+        policy = read("policies/context-continuity-policy.md")
+        section = policy.split("### Recipient verification", 1)[1].split("### ", 1)[0]
+        section = " ".join(section.split())
+        for marker in (
+            "recipient and turn", "self-report alone cannot establish a match",
+            "required value is missing or mismatched, withhold acceptance",
+            "Never start an unverified writer", "For a preference alone",
+            "keep the source stopped", "Resolve the original destination",
+            "exclusive ownership", "integration with the parent",
+        ):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, section)
+        for path, boundary in (
+            ("project-orchestrator/SKILL.md", "Reuse existing authority"),
+            ("cli-session-handoff/references/fresh-continuation.md", "original ledger entry"),
+            ("desktop-thread-delegation/references/fresh-rollover.md", "keep acceptance pending"),
+        ):
+            with self.subTest(path=path):
+                body = " ".join(read("skills/" + path).split())
+                self.assertIn("Recipient verification", body)
+                self.assertIn("model and reasoning effort", body)
+                self.assertIn(boundary, body)
+
     def test_desktop_local_rollover_keeps_checkpoint_and_writer_checks(self) -> None:
         body = read("skills/desktop-thread-delegation/references/fresh-rollover.md")
         for marker in (

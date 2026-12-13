@@ -130,6 +130,32 @@ gate, invalid input, pending work or replay before considering dispatch.
   and runtime checks below. If measured benefit is unknown, reground here.
   Use a checkpoint-only start for `fresh-orchestrator`. Do not fork history.
 
+### Recipient verification
+
+Before dispatch, distinguish required model and reasoning effort from a
+preference. Use the active user instructions, task policy and applicable
+role qualification. Check the destination adapter's public capabilities.
+A catalog entry, global default, parent setting or requested override cannot
+prove which configuration the recipient used. Respect limits on overrides.
+
+Before accepting work or transferring ownership, compare each requirement
+with public runtime evidence for that recipient and turn. Record the requested
+and observed model and effort separately, the evidence source and any unknown
+value. A label, copied prompt or self-report alone cannot establish a match.
+Recheck after a route, role or configuration change.
+
+- If a required value is missing or mismatched, withhold acceptance and
+  dependent work. If the adapter cannot verify it before the first write,
+  use a read-only probe within existing authority or keep the work here
+  before dispatch. Never start an unverified writer to discover its settings.
+- For a preference alone, record uncertainty or drift and continue when all
+  mandatory gates pass. Do not silently change settings or relax a role gate.
+- After uncertain dispatch or failed acceptance, keep the source stopped
+  for a transfer. Resolve the original destination and any outstanding work
+  before recovery. Resume writes only after reconciling live state, authority
+  and exclusive ownership. A worker failure leaves integration with the parent.
+  Continue disjoint authorized work where ownership permits.
+
 ### Dispatch and acceptance
 
 Check exact existing user authority for the target, action, project, host,
