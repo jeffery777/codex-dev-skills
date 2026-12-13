@@ -1,5 +1,17 @@
 # 固定來源安裝與回復 / Fixed-source installation and recovery
 
+## Issue #419 的 GitNexus 固定來源
+
+第 29 筆映射綁定 `076f02918b776e19ddd795e4c7e2d9a555ee5aa9`。前 28 筆保留。
+第 28、29 筆的版本均為 `0.42.0`，安裝器用 catalog 摘要區分兩者。
+受管內容只有 `skills/loop-engineering` 下的 `scripts/gitnexus_adapter.py`、
+`scripts/gitnexus_hook.py` 與 `references/gitnexus-runtime.md` 改變。
+Core、群組、檔案清單及執行權限維持不變。
+
+兩個來源之間更新或回復，須一次選取所有已受管群組。核對收據中的來源
+revision 和 catalog 摘要，僅比對版號無法區分這兩份內容。新增映射不會
+啟用 Hook、更新本機索引或發布版本。
+
 ## Issue #417 追加 0.42.0 固定來源
 
 第 28 筆映射綁定 `498bd43a8db7f7925a2e090f8e45f439de7591a6`。前 27 筆保持原值。

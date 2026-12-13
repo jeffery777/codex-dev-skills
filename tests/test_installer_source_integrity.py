@@ -776,6 +776,60 @@ exec "''' + real + '''" "$@"
         self.assertEqual(added, selected)
         self.assertEqual(revision, identity["revision"])
 
+    def test_issue419_mapping_only_changes_gitnexus_payload(self):
+        revision = "076f02918b776e19ddd795e4c7e2d9a555ee5aa9"
+        prior = json.loads(subprocess.check_output(
+            ["git", "-C", str(ROOT), "show", f"{revision}:installer/source-catalogs.json"]))
+        self.assertEqual(28, len(prior["catalogs"]))
+        self.assertEqual(prior["catalogs"], REGISTRY["catalogs"][:28])
+        old, added = REGISTRY["catalogs"][27:29]
+        self.assertEqual(revision, added["reviewed_revision"])
+        self.assertEqual("0.42.0", added["version"])
+        self.assertNotIn(added["catalog_sha256"], [c["catalog_sha256"] for c in prior["catalogs"]])
+        self.assertEqual(old["core"], added["core"])
+        expected = json.loads(json.dumps(old["groups"]))
+        artifact = next(a for a in expected["codex-delivery-workflow"]["artifacts"]
+                        if a["source"] == "skills/loop-engineering")
+        source = self.fixed_source(revision)
+        for path in ("references/gitnexus-runtime.md", "scripts/gitnexus_adapter.py", "scripts/gitnexus_hook.py"):
+            digest = hashlib.sha256((source / artifact["source"] / path).read_bytes()).hexdigest()
+            self.assertNotEqual(digest, artifact["files"][path]["sha256"])
+            artifact["files"][path]["sha256"] = digest
+        self.assertEqual(expected, added["groups"])
+        self.assertEqual(added, inventory.load_source(source, REGISTRY["catalogs"])[0])
+
+    def test_issue419_same_version_update_and_rollback(self):
+        old, new = REGISTRY["catalogs"][27:29]
+        prior = self.seed(old["version"], groups=list(old["groups"]), snapshot_revision=old["reviewed_revision"])
+        old_source = self.case / f"source-{old['reviewed_revision']}"
+        sentinel = self.home / ".agents/skills/unmanaged-419/notes.txt"
+        sentinel.parent.mkdir()
+        sentinel.write_bytes(b"preserve")
+        profiles = self.home / ".codex/agents"
+        protected = {p: p.read_bytes() for p in profiles.glob("*.toml")}
+        self.assertTrue(protected)
+        for source, entry in ((self.fixed_source(new["reviewed_revision"]), new), (old_source, old)):
+            before = self.snapshot()
+            refused = self.run_installer("update", "codex-delivery-workflow", "--source", source)
+            self.assertNotEqual(0, refused.returncode)
+            self.assertIn("requires all managed groups", refused.stderr)
+            self.assertEqual(before, self.snapshot())
+            result = self.run_installer("update", "--all", "--source", source)
+            self.assertEqual(0, result.returncode, result.stderr)
+            receipt = json.loads(self.receipt.read_text())
+            self.assertEqual(entry["catalog_sha256"], receipt["source"]["catalog_sha256"])
+            self.assertEqual(entry["reviewed_revision"], receipt["source"]["revision"])
+            self.assertEqual(b"preserve", sentinel.read_bytes())
+            self.assertEqual(protected, {p: p.read_bytes() for p in profiles.glob("*.toml")})
+            self.assertEqual(prior["groups"], receipt["groups"])
+            self.assertEqual(prior["source"]["core"], receipt["source"]["core"])
+            for path in ("references/gitnexus-runtime.md", "scripts/gitnexus_adapter.py", "scripts/gitnexus_hook.py"):
+                self.assertEqual((source / "skills/loop-engineering" / path).read_bytes(),
+                                 (self.home / ".agents/skills/loop-engineering" / path).read_bytes())
+
+    def test_issue419_receipt_failure_restores_tree(self):
+        self.assert_receipt_fault_restores_tree("0.42.0", "498bd43a8db7f7925a2e090f8e45f439de7591a6")
+
     def test_v0411_to_current_roundtrip_preserves_payload_core_profiles_and_unmanaged(self):
         self.assert_core_transition("0.41.1", "8ac16b5616a185c2a999712cf1b059c0aac13fec", 31)
 
