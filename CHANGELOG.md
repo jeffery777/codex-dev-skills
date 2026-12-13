@@ -1,5 +1,9 @@
 # Changelog / 變更紀錄
 
+## 0.43.0 — 完整計畫與接收端驗證 / Project plans and recipient verification
+
+Issue #425 整理 #422 的有序計畫交接、#424 的接收端資格核對與 #420 的 GitNexus 診斷及刷新保護。詳見[準備紀錄](docs/releases/v0.43.0-split.md)的相容性和更新條件。
+
 ## 0.42.0 — 原生委派與協調者交接 / Native delegation and Orchestrator handoff
 
 Issue #417 整理 #410 的 CLI 最終答覆檢查、#414 的 `--native` 和 #416 的 `--orchestrated`。協調者依任務與上下文選擇分工方式，需要決策時提出建議與理由，每項任務結束時回報結果。詳見[準備紀錄](docs/releases/v0.42.0-split.md)的更新條件與交接限制。
