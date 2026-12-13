@@ -30,6 +30,7 @@ shards:
       - tests.test_engineering_workflow
       - tests.test_hermes_package
       - tests.test_installer_runtime_groups
+      - tests.test_installer_transitions
   - id: installer-source-integrity
     modules:
       - tests.test_installer_source_integrity

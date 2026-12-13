@@ -188,6 +188,7 @@ class TestShardManifestTests(unittest.TestCase):
                 "tests.test_engineering_workflow",
                 "tests.test_hermes_package",
                 "tests.test_installer_runtime_groups",
+                "tests.test_installer_transitions",
             ),
             "installer-source-integrity": ("tests.test_installer_source_integrity",),
         }

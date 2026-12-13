@@ -1747,12 +1747,12 @@ one shard deterministically through the selected project interpreter:
 
 The runner uses native unittest verbose output and reports the ten slowest
 cases after completion. The fourteen-shard matrix keeps source-integrity and
-fault-boundary installer modules in separate shards; runtime-group installation
-and the three lightweight release/workflow/package modules share
-`installer-runtime`. Every module still runs exactly once. This reduces serial
-concentration and the scope of a failed-shard rerun, without promising lower
-total compute or a fixed hosted duration. The per-job timeout and aggregate
-success requirements are unchanged.
+fault-boundary installer modules in separate shards. The `installer-runtime`
+shard runs the historical upgrade and downgrade cases in
+`tests.test_installer_transitions` alongside runtime-group, release, workflow,
+and package tests. When you change the shared transition fixture, run both
+`installer-source-integrity` and `installer-runtime`. Each module runs once.
+The per-job timeout and aggregate success requirements are unchanged.
 
 Use these verification tiers:
 
