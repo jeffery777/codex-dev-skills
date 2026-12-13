@@ -38,10 +38,11 @@ def render(value: object) -> None:
     print(json.dumps(value, ensure_ascii=False, indent=2, sort_keys=True, default=str))
 
 
-def command_context_health(path: pathlib.Path) -> int:
+def command_context_health(path: pathlib.Path, plan_path: pathlib.Path | None = None) -> int:
     document = loop_yaml.load_yaml(path)
     try:
-        result = context_continuity.assess(document)
+        expected = loop_yaml.load_yaml(plan_path) if plan_path is not None else None
+        result = context_continuity.assess(document, expected_plan=expected)
     except context_continuity.ContinuityContractError as exc:
         render({"status": "rejected", "errors": [str(exc)], "runtime_action_performed": False})
         return 1
@@ -1813,6 +1814,8 @@ def main(argv: list[str] | None = None) -> int:
     decide.add_argument("--protected-history-sha256")
     context_health = subparsers.add_parser("context-health")
     context_health.add_argument("path", type=pathlib.Path)
+    context_health.add_argument("--project-plan", type=pathlib.Path,
+                                help="compare with a separately verified ordered plan")
     failover_plan = subparsers.add_parser("model-failover-plan")
     failover_plan.add_argument("path", type=pathlib.Path)
     agent_route = subparsers.add_parser("agent-route")
@@ -1889,7 +1892,7 @@ def main(argv: list[str] | None = None) -> int:
                 protected_history_sha256=args.protected_history_sha256,
             )
         if args.command == "context-health":
-            return command_context_health(args.path)
+            return command_context_health(args.path, args.project_plan)
         if args.command == "model-failover-plan":
             return command_model_failover_plan(args.path)
         if args.command == "agent-route":

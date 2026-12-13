@@ -18,6 +18,11 @@ Never omit this state for a worktree rollover or substitute the default project
 branch for the checkpoint. If neither placement meets these checks, reground
 or return the prepared prompt without dispatch.
 
+For ordered projects include the full project_plan in the checkpoint-only
+brief with its checkpoint digest binding. Apply Ordered project handoffs
+before dispatch and acceptance. Compare the independently located plan and
+record both digests, actual recipient, responsibility and reporting duties.
+
 After dispatch, the source performs no further repository writes and the
 destination's ownership remains pending. Its first actions are read-only
 `git branch --show-current` and `git rev-parse HEAD` checks against the

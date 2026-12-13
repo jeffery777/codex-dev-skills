@@ -26,6 +26,37 @@ Desktop 另開話題需使用者明確要求，向其他話題傳訊需明確許
 這次動作。CLI 隔離執行仍由原協調者核對並整合，不能把發布權交給子工作。
 缺少可用接口時留在原話題，或提供可貼入新話題的交接內容。
 
+## 如何避免只交接眼前的一項工作
+
+假設六階段專案已完成前兩項，第三項是索引驗證。交接時只寫「驗證索引」，
+接手者可能在驗證後就結案。請保留六項及其順序，標出前兩項的驗收證據，
+第三項的進度和後三項的待辦狀態。第三項驗收後，更新計畫並核對第四項。
+
+1. 協調者從已核准的需求建立有版本的計畫。依[範本](../templates/orchestration/context-continuity.template.yaml)
+   填寫 `project_plan`，把該欄位的值單獨保存為可獨立核對的 YAML 檔。記錄授權來源與限制、
+   待決事項影響的階段、上次回報及下一步理由。公開專案不應收錄私人執行紀錄。
+2. 依序列出已驗收的 `completed` 階段，再列第一個未完成階段及其餘 `pending` 階段。
+   第一個未完成階段可為 `active`、`pending` 或 `blocked`。除待執行項外均須附證據與版本。
+   階段 ID 不可重複或含冒號。下一項用「階段 ID + `: ` + 工作內容」並與
+   `task_boundary.next_task.packet` 一致。受阻時寫下解除條件，保留該項並設 `ready: false`。
+3. 先用空的 `checkpoint: null` 核對計畫。從專案根目錄執行下列命令，
+   兩個檔案都由操作者從可信位置選取，不依附件提供的路徑自動開檔。
+
+   ```sh
+   ./scripts/project-python skills/loop-engineering/scripts/loopctl.py context-health assessment.yaml --project-plan plan.yaml
+   ```
+
+4. 交棒時把結果的 `project_plan.sha256` 填入 `checkpoint.project_plan_sha256`，
+   把 `completed`、`remaining` 的有序 ID 清單和計畫的 `next_packet` 填入交接紀錄。
+   傳送完整計畫及交接紀錄。送出前與接收時都要重跑比對，核對 `source_compared: true`、
+   兩個摘要值及實際證據。雜湊只能確認內容一致。若雙方沿用同一份不完整的摘要，
+   仍可能漏項。應回查原始要求與核准修改的依據。
+5. 每份計畫最多 128 個階段，正規化 JSON 最多 32 KiB，每段文字最多 512 個 UTF-8 位元組。
+   超限時把詳細證據改為可核對的引用，保留所有階段。無法讀回或不一致就停止接手。
+   核對接收者身分、版本、責任和授權後才移交回報責任。CLI 隔離工作者仍只回報給原協調者。
+6. 全部階段都驗收且無待決事項時，把 `next_packet`、`next_reason`、`next_task` 和
+   `checkpoint` 設為 `null`。協調者仍須逐項查驗並向使用者回報。工具不會替專案宣告完成。
+
 ## 協調者何時向你回報
 
 需要你決策時，協調者會說明要決定什麼、影響哪些工作、可行選項，以及推薦方案與理由。

@@ -13,6 +13,9 @@ Use loop-engineering for <objective>.
 Repository: <repo>
 Branch: <branch>
 Issue/source of truth: <url-or-path>
+Multi-stage objective: <attach full project_plan, source revision and both digests>
+Before acceptance: <compare independent plan, all stages, evidence, authority and next reason>
+Reporting: <last update, pending decisions, recipient and reporting responsibility>
 Receiving responsibility and ownership: <delivery owner | bounded worker | read-only reviewer; exact ownership>
 
 Before editing, read:

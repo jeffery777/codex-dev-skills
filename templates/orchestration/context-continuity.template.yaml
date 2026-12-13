@@ -16,6 +16,27 @@ review_fix:
 #     ready: true
 #     kind: "integrated"  # integrated | independent | independent-session
 #     context_demand: "large"  # small | large
+# For ordered objectives use task_boundary and include this full snapshot.
+# Keep the mapping under project_plan separately as the verified plan file.
+# project_plan:
+#   source: "approved brief"
+#   revision: "r2"
+#   objective_id: "<same-objective-id>"
+#   repository_id: "<canonical-host/owner/repository>"
+#   coordinator: "<current-delivery-owner>"
+#   goal: "Verify a change before delivery"
+#   acceptance: "All stages accepted with evidence"
+#   decisions: ["Verify before delivery"]
+#   authority: "User brief r2 permits local verification only"
+#   pending: ["deliver requires separate user authorization"]
+#   reporting: "Report outcomes and decisions to the user"
+#   last_report: "Implementation verified at r2"
+#   stages:
+#     - {id: build, work: Build, owner: team, acceptance: Tests pass, status: completed, evidence: ["tests@r2"]}
+#     - {id: verify, work: Review, owner: team, acceptance: Review passed, status: active, evidence: ["review started@r2"]}
+#     - {id: deliver, work: Deliver, owner: team, acceptance: Receipt verified, status: pending, evidence: []}
+#   next_packet: "verify: inspect changes"
+#   next_reason: "Review must precede delivery"
 signals:
   stale_findings: 0
   repeated_reads: 0
@@ -38,6 +59,7 @@ checkpoint: null
 # Before a fresh rollover, replace null with every field below. The source must
 # stop writing before the destination becomes the single active writer.
 # checkpoint:
+#   project_plan_sha256: "<ordered plans only, SHA-256 of canonical project_plan>"
 #   checkpoint_id: "<stable-checkpoint-id>"
 #   objective_id: "<same-objective-id>"
 #   repository_id: "<canonical-host/owner/repository>"

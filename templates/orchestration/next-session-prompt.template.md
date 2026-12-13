@@ -13,6 +13,16 @@ Use `task-continuation` for this bounded continuation task.
 - Receiving responsibility: `<delivery owner | bounded worker | read-only reviewer>`
 - Ownership: `<assigned files/artifacts; verified transfer when required>`
 
+## Multi-stage continuity
+
+- Verified plan source and revision: `<source and revision>`
+- Full ordered project_plan: `<attach snapshot and compare both digests>`
+- First unfinished stage, next packet and reason: `<id, action, why or unblock condition>`
+- Acceptance: `<actual recipient, revision, responsibilities and reporting duties>`
+
+Keep every stage visible. Expand only the assigned packet. Verify live
+authority independently. A worker cannot assume project ownership.
+
 ## Reporting Handoff
 
 - Last user update: `<outcome-and-evidence-already-reported>`

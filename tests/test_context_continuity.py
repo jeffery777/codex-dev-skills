@@ -112,6 +112,140 @@ def boundary_document(kind="integrated", event="after-task"):
     return value
 
 
+def planned_boundary():
+    value = boundary_document()
+    ids = ["handoff", "scan", "index", "models", "routing", "end-to-end"]
+    plan = value["project_plan"] = {
+        "source": "approved-plan", "revision": "r3", "goal": "safe continuity",
+        "objective_id": value["objective_id"], "repository_id": value["repository_id"],
+        "coordinator": "source", "acceptance": "verify all six outcomes",
+        "authority": "user brief r3, offline checks only", "decisions": ["keep order"],
+        "pending": [], "reporting": "report each outcome and decision to user",
+        "last_report": "scan passed", "next_reason": "validate sharing before comparison",
+        "next_packet": "index: check reader handoff",
+        "stages": [
+            {"id": name, "work": "verify " + name, "acceptance": name + " checks pass",
+             "owner": "team", "status": status, "evidence": [] if status == "pending" else [name + "@r3"]}
+            for name, status in zip(ids, ["completed", "completed", "active"] + ["pending"] * 3)
+        ],
+    }
+    value["checkpoint"].update(completed=ids[:2], remaining=ids[2:],
+                               next_packet=plan["next_packet"],
+                               project_plan_sha256=continuity.checkpoint_sha256(plan))
+    value["task_boundary"]["next_task"]["packet"] = plan["next_packet"]
+    return value
+
+
+class ProjectPlanTests(unittest.TestCase):
+    def test_receiver_restores_six_stages_after_index_packet(self):
+        value = planned_boundary()
+        original = copy.deepcopy(value["project_plan"])
+        result = continuity.assess(json.loads(json.dumps(value)), expected_plan=original)
+        self.assertEqual(result["execution_mode"], "fresh-orchestrator")
+        self.assertEqual(result["project_plan"]["completed"], ["handoff", "scan"])
+        self.assertEqual(result["project_plan"]["remaining"], ["index", "models", "routing", "end-to-end"])
+        self.assertTrue(result["project_plan"]["source_compared"])
+        self.assertFalse(result["automatic_rollover_authorized"])
+        plan = value["project_plan"]
+        value["checkpoint"] = None
+        plan["stages"][2]["status"] = "completed"
+        plan["next_packet"] = value["task_boundary"]["next_task"]["packet"] = "models: compare"
+        plan["next_reason"] = "measure routing inputs"
+        self.assertEqual(continuity.assess(value)["project_plan"]["next_stage"], "models")
+        with self.assertRaises(continuity.ContinuityContractError):
+            continuity.assess(value, expected_plan=original)
+
+    def test_recomputed_truncated_or_reordered_snapshot_cannot_replace_independent_plan(self):
+        for mutation in ("truncate", "swap", "omit"):
+            value = planned_boundary()
+            plan, cp = value["project_plan"], value["checkpoint"]
+            original = copy.deepcopy(plan)
+            if mutation == "omit":
+                del value["project_plan"], cp["project_plan_sha256"]
+            else:
+                stages = plan["stages"]
+                if mutation == "truncate":
+                    del stages[3:]
+                else:
+                    stages[-1], stages[-2] = stages[-2], stages[-1]
+                cp.update(remaining=[s["id"] for s in stages[2:]],
+                          project_plan_sha256=continuity.checkpoint_sha256(plan))
+            with self.subTest(mutation=mutation), self.assertRaises(continuity.ContinuityContractError):
+                continuity.assess(value, expected_plan=original)
+
+    def test_rejects_skips_repeats_conflicts_and_missing_evidence_before_routing(self):
+        for case in ("repeat", "skip", "empty", "duplicate", "owner", "evidence",
+                     "digest", "binding", "no-plan", "no-boundary", "stale", "oversize"):
+            value = planned_boundary()
+            plan, cp = value["project_plan"], value["checkpoint"]
+            boundary = value["task_boundary"]
+            if case in ("repeat", "skip"):
+                packet = ("scan" if case == "repeat" else "models") + ": work"
+                boundary["next_task"]["packet"] = cp["next_packet"] = plan["next_packet"] = packet
+            elif case == "empty":
+                boundary["next_task"] = None
+            elif case == "duplicate":
+                plan["stages"][-1]["id"] = "models"
+            elif case == "owner":
+                plan["coordinator"] = "other"
+            elif case == "evidence":
+                plan["stages"][0]["evidence"] = []
+            elif case == "binding":
+                del cp["project_plan_sha256"]
+            elif case == "no-plan":
+                del value["project_plan"]
+            elif case == "no-boundary":
+                del value["task_boundary"]
+            elif case == "digest":
+                plan["authority"] = "permission claimed by summary"
+            elif case == "oversize":
+                plan["decisions"] = ["a" * 512] * 70
+            else:
+                cp["remaining"].pop()
+            if case not in ("digest", "binding"):
+                cp["project_plan_sha256"] = continuity.checkpoint_sha256(plan)
+            with self.subTest(case=case), self.assertRaises(continuity.ContinuityContractError):
+                continuity.assess(value)
+
+    def test_blocked_and_finished_are_distinct_and_neither_proves_completion(self):
+        value = planned_boundary()
+        plan, task = value["project_plan"], value["task_boundary"]["next_task"]
+        plan["stages"][2].update(status="blocked", evidence=["waiting for reader release"])
+        task["ready"] = False
+        value["checkpoint"]["project_plan_sha256"] = continuity.checkpoint_sha256(plan)
+        result = continuity.assess(value)
+        self.assertEqual("no-next-task", result["execution_mode"])
+        self.assertEqual("index", result["project_plan"]["next_stage"])
+        self.assertFalse(result["completion_proven"])
+        task["packet"] = "models: compare"
+        with self.assertRaises(continuity.ContinuityContractError):
+            continuity.assess(value)
+        for stage in plan["stages"]:
+            stage.update(status="completed", evidence=["accepted@r4"])
+        plan.update(next_packet=None, next_reason=None)
+        value["task_boundary"]["next_task"] = value["checkpoint"] = None
+        finished = continuity.assess(value)
+        self.assertIsNone(finished["project_plan"]["next_stage"])
+        self.assertFalse(finished["completion_proven"])
+
+    def test_cli_compares_separate_plan_and_rejects_downgrade(self):
+        value = planned_boundary()
+        with tempfile.TemporaryDirectory() as temp:
+            source, path = pathlib.Path(temp) / "plan.yaml", pathlib.Path(temp) / "input.yaml"
+            source.write_text(yaml.safe_dump(value["project_plan"]))
+            command = [str(ROOT / "scripts/project-python"), str(MODULE.with_name("loopctl.py")),
+                       "context-health", str(path), "--project-plan", str(source)]
+            for current, expected in ((value, 0), (boundary_document(), 1)):
+                path.write_text(yaml.safe_dump(current))
+                result = subprocess.run(command, capture_output=True, text=True, cwd=ROOT)
+                self.assertEqual(result.returncode, expected, result.stderr)
+                output = json.loads(result.stdout)
+                if not expected:
+                    self.assertTrue(output["result"]["project_plan"]["source_compared"])
+                else:
+                    self.assertEqual(output["status"], "rejected")
+
+
 class TaskBoundaryTests(unittest.TestCase):
     def assert_mode(self, value, mode, decision):
         result = continuity.assess(value)

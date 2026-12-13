@@ -4,6 +4,12 @@
 
 ## Source Of Truth
 
+## Ordered stages (multi-stage objectives)
+
+Record the verified source and revision, overall acceptance, approved changes
+and authority limits. Keep the full ordered project_plan from the context
+continuity template up to date, including pending decisions and user reports.
+
 ## Task Slices
 
 ## Ownership
