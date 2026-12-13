@@ -245,6 +245,27 @@ bound interpreter when present. The adapter checks them before invoking the
 tool and rechecks the package tree at use time. These values are machine-local
 configuration and must not be committed.
 
+### 1.6.12 的診斷與共用限制（#419）
+
+在 `e13170d` 的乾淨獨立複本，使用私有 HOME、GitNexus 1.6.12 和 Node
+25.9.0 執行一次 `analyze --index-only`，牆鐘時間 33.8 秒。兩份 metadata
+內容相同，均多出 `unresolvedReceiverMembers`。套件的
+`summarizeUnresolvedReceivers` 在兩類計數皆為零時省略此欄位，極小樣本
+因此可能漏測。舊版解析器回報 `metadata-1612-unknown-fields`。新版辨識
+這個摘要後仍拒用，狀態為 `unsupported`。此重現不能證明其他索引的內容或健康。
+
+實驗中 FTS 不可用，tracked 檔案雜湊未變，但工具在 `.git/info/exclude`
+新增排除規則，故停止該複本的刷新。控制器原已要求這條規則事先存在。
+本庫另有 `.gitnexusrc`，不符合 1.6.12 手動 profile。保留 1.6.9 一般執行資格，
+不啟用 1.6.12 Hook 或自動更新。詳見[拒用與交接步驟](../skills/loop-engineering/references/gitnexus-runtime.md)。
+
+兩個 Python 程序分別載入原始碼和 Plugin 的 adapter，對同一隔離複本各做
+30 次雙檔診斷。單程序中位數 5.32 ms，同步起跑時分別為 5.24 和 5.22 ms。
+第一個程序持有 checkout 鎖時，指定不同額外鎖目錄的第二個程序仍遭拒絕，
+釋放後才取得鎖。這只量到 metadata 解析與合作程序的鎖行為，未量測完整
+Hook、實際 CLI／Desktop 同時操作、DB 讀寫或 MCP 查詢，不能推論效能提升。
+無法確認讀者已交接時，兩端均應改查原始碼與 Git。
+
 GitNexus 1.6.9 has live macOS arm64 qualification for executable discovery,
 required flags, schema-5 metadata, isolated offline index-only refresh, and
 tracked/Git-control postconditions. Linux has portability fixtures for POSIX

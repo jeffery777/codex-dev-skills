@@ -74,3 +74,29 @@ baseline exception 保留；離線讀回只見 cached ctime 變動，staged 內�
 重綁接受身分並驗證受影響整合。A03／A04、其他平台與
 MCP／Grok 未資格化；缺證據時回到 source／Git。編排方指定單一 writer 並交接，
 Codex 不固定擔任索引管理者。
+
+## 判讀警告與交接 / Warning and handoff
+
+一般 Hook 和 operator CLI 的執行資格仍限 1.6.9。1.6.12 會依程式內容選擇性寫入
+`unresolvedReceiverMembers`，記錄未解析的呼叫。符合已知格式時回報
+`metadata-1612-unresolved-receivers-unqualified`（unsupported）。這個診斷
+不授予讀取、重建或簽發 sidecar 的資格。其他未知欄位仍拒絕。保留現場，
+回到原始碼與 Git；不要刪除欄位或用較舊工具覆寫。
+
+自動模式須先取得明確授權。指定單一 writer，先確認來源穩定、DB reader
+和 server 已交接。無法確認時維持 notify-only。控制器取得鎖後重查資格，
+只在乾淨的主要 checkout，且版本確實過期或索引目錄不存在／為空時自動執行。
+兩份 metadata 都不見但留有 DB 時停止。若另一程序已完成同一份更新，
+Hook 不重建，也不因此觸發斷路器。鎖只能協調使用相同協定的程序。
+
+The Hook and operator CLI still require 1.6.9. A recognized 1.6.12
+`unresolvedReceiverMembers` summary is unsupported. Unknown fields remain
+rejected. Preserve the store and use source and Git. Do not remove fields,
+issue a sidecar or overwrite the store with an older tool.
+
+Keep notify-only mode unless an authorized writer has confirmed stable source
+and handoff from DB readers and servers. Under lock, automatic refresh requires
+a clean primary checkout and either an older indexed revision or an absent or
+empty store. Missing metadata with residual files blocks refresh. A completed
+handoff skips duplicate work without opening the breaker. The lock coordinates
+only cooperating processes.

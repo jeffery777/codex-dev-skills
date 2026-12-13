@@ -436,6 +436,34 @@ class EvaluationTests(unittest.TestCase):
             self.evaluate(adapter.MetadataResult("stale", "indexed-revision-stale", INDEXED, "f" * 64, {}), mode="auto-on-demand")
         controller.assert_not_called()
 
+    def test_unsupported_receiver_summary_and_ambiguous_stale_never_refresh(self) -> None:
+        with mock.patch.object(adapter, "RefreshController") as controller:
+            result = self.evaluate(adapter.MetadataResult(
+                "unsupported", "metadata-1612-unresolved-receivers-unqualified", None, None, {}
+            ), mode="auto-on-demand")
+            self.assertIn("Use source and Git", result["hookSpecificOutput"]["additionalContext"])
+            for revision in (None, HEAD, "invalid"):
+                self.evaluate(adapter.MetadataResult(
+                    "stale", "indexed-revision-stale", revision, None, {}
+                ), mode="auto-on-demand")
+            self.evaluate(adapter.MetadataResult(
+                "stale", "index-identity-evidence-missing", INDEXED, None, {}
+            ), mode="auto-on-demand")
+        controller.assert_not_called()
+
+    def test_completed_handoff_does_not_open_circuit_breaker(self) -> None:
+        with (
+            mock.patch.object(adapter, "RefreshController") as controller,
+            mock.patch.object(hook, "_record_failure_marker") as marker,
+        ):
+            controller.return_value.refresh.side_effect = adapter.RefreshAlreadyCurrent()
+            result = self.evaluate(adapter.MetadataResult(
+                "stale", "indexed-revision-stale", INDEXED, "f" * 64, {}
+            ), mode="auto-on-demand")
+        controller.return_value.refresh.assert_called_once()
+        marker.assert_not_called()
+        self.assertIsNone(result)
+
     def test_notify_only_qualification_uses_standalone_deadline_contract(self) -> None:
         config = hook_config(self.root)
         metadata = adapter.MetadataResult(
@@ -581,7 +609,7 @@ class EvaluationTests(unittest.TestCase):
         self.assertTrue(isolated_home.name.startswith("gitnexus-v2c-b-"))
         self.assertEqual(0o700, stat.S_IMODE(isolated_home.stat().st_mode))
         controller.refresh.assert_called_once_with(
-            self.repo, expected_head=HEAD, explicit_opt_in=True, deadline=220.0
+            self.repo, expected_head=HEAD, explicit_opt_in=True, automatic=True, deadline=220.0
         )
         self.assertEqual(220.0, qualify.call_args.kwargs["deadline"])
         self.assertEqual(220.0, repository_state.call_args.kwargs["deadline"])

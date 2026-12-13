@@ -616,8 +616,7 @@ def evaluate_hook(config: HookConfig, document: Mapping[str, Any]) -> dict[str, 
         config.mode == "auto-on-demand"
         and qualification.local_1612 is None
         and clean
-        and metadata.state in {"stale", "missing"}
-        and (revision_changed or metadata.state == "missing")
+        and gitnexus_adapter.automatic_refresh_candidate(metadata, repository.head)
     )
     if refresh_eligible:
         gitnexus_adapter._check_deadline(refresh_deadline)
@@ -671,8 +670,12 @@ def evaluate_hook(config: HookConfig, document: Mapping[str, Any]) -> dict[str, 
                 repository,
                 expected_head=repository.head,
                 explicit_opt_in=True,
+                automatic=True,
                 deadline=refresh_deadline,
             )
+        except gitnexus_adapter.RefreshAlreadyCurrent:
+            # A successful handoff is not a failure and must not trip the breaker.
+            return None
         except (gitnexus_adapter.GitNexusAdapterError, OSError) as exc:
             _record_failure_marker(
                 marker,
@@ -698,6 +701,12 @@ def evaluate_hook(config: HookConfig, document: Mapping[str, Any]) -> dict[str, 
             f"GitNexus derived-index refresh failed ({refreshed.reason}); the stale index must not be used.",
         )
 
+    if metadata.reason == "metadata-1612-unresolved-receivers-unqualified":
+        return _additional_context(
+            event,
+            "GitNexus 1.6.12 reported unresolved receiver calls. This metadata profile is "
+            "unsupported and must not be used. Automatic refresh is disabled. Use source and Git.",
+        )
     suffix = (
         "Automatic refresh is disabled."
         if config.mode == "notify-only"
