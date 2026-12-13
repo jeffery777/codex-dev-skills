@@ -761,6 +761,46 @@ exec "''' + real + '''" "$@"
                 inventory.check_payload(receipt["artifacts"], self.roots)
                 self.assertEqual(b"preserve", sentinel.read_bytes())
 
+    def test_issue428_recovery_mapping(self):
+        revision = "9a594299e69dc1c9ffeaef377900fb77819a6cfb"
+        prior = json.loads(subprocess.check_output(
+            ["git", "-C", str(ROOT), "show", f"{revision}:installer/source-catalogs.json"]))
+        self.assertEqual(32, len(prior["catalogs"]))
+        self.assertEqual(prior["catalogs"], REGISTRY["catalogs"][:32])
+        old, new = REGISTRY["catalogs"][31:33]
+        self.assertEqual(revision, new["reviewed_revision"])
+        self.assertEqual(old["version"], new["version"])
+        self.assertEqual(old["core"], new["core"])
+        self.assertNotIn(new["catalog_sha256"], [c["catalog_sha256"] for c in prior["catalogs"]])
+        source = self.fixed_source(revision)
+        self.assertEqual(new, inventory.load_source(source, REGISTRY["catalogs"])[0])
+        expected = json.loads(json.dumps(old["groups"]))
+        changed = set()
+        for group in expected.values():
+            for artifact in group["artifacts"]:
+                for path, record in artifact["files"].items():
+                    relative = Path(artifact["source"]) / path
+                    digest = hashlib.sha256((source / relative).read_bytes()).hexdigest()
+                    if digest != record["sha256"]:
+                        changed.add(relative.as_posix())
+                        record["sha256"] = digest
+        self.assertEqual(expected, new["groups"])
+        self.assertEqual(changed, {
+            "docs/guides/local-model-mapping.md",
+            "skills/cli-session-handoff/references/app-server.md",
+            "skills/cli-session-handoff/scripts/app_server_handoff.py",
+            "skills/loop-engineering/scripts/agent_routing.py",
+            "skills/loop-engineering/scripts/loopctl.py",
+            "skills/loop-engineering/scripts/model_failover.py",
+        })
+
+    def test_issue428_same_version_roundtrip(self):
+        self.assert_core_transition("0.43.0", "61d156bcff3d195331ae0bbc714e201f1c60d106", 31,
+                                    target_revision="9a594299e69dc1c9ffeaef377900fb77819a6cfb")
+
+    def test_issue428_receipt_failure_restores_tree(self):
+        self.assert_receipt_fault_restores_tree("0.43.0", "61d156bcff3d195331ae0bbc714e201f1c60d106")
+
     def test_issue423_recipient_mapping(self):
         revision = "82ae4b9e6dd77be09eb6ca3389b21cdfc5e67f44"
         prior = json.loads(subprocess.check_output(
