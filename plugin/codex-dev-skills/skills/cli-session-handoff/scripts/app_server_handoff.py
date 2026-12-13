@@ -462,6 +462,7 @@ def execute(raw: Any) -> dict[str, Any]:
     receipt: dict[str, Any] = {"contract": CONTRACT, "status": "blocked", "effect_uncertain": False}
     client: Client | None = None
     current_turn: str | None = None
+    turn_attempted = False
     r: dict[str, Any] = {}
     try:
         r = validate(raw)
@@ -535,6 +536,8 @@ def execute(raw: Any) -> dict[str, Any]:
             if expected_type == "workspaceWrite":
                 policy["writableRoots"] = [r["workspace"]]
                 policy.update(excludeSlashTmp=True, excludeTmpdirEnvVar=True)
+            # RPC acknowledgement and interrupt acceptance cannot settle effects.
+            turn_attempted = True
             result = client.request("turn/start", {
                 "threadId": tid, "cwd": r["workspace"], "approvalPolicy": "never",
                 "sandboxPolicy": policy,
@@ -552,10 +555,11 @@ def execute(raw: Any) -> dict[str, Any]:
             if turn.get("status") != "completed" or turn.get("error") is not None:
                 raise HandoffError("turn_failed")
             persisted = latest_turn(client, tid)
-            if not persisted or persisted.get("id") != turn_id or persisted.get("status") != "completed":
+            if (not persisted or persisted.get("id") != turn_id
+                    or persisted.get("status") != "completed" or persisted.get("error") is not None):
                 raise HandoffError("turn_readback_mismatch")
             items = persisted.get("items")
-            if not isinstance(items, list):
+            if not isinstance(items, list) or any(not isinstance(item, dict) for item in items):
                 raise HandoffError("invalid_history_result")
             texts = [i.get("text") for i in items if isinstance(i, dict) and i.get("type") == "agentMessage"]
             if any(not isinstance(t, str) for t in texts):
@@ -592,6 +596,8 @@ def execute(raw: Any) -> dict[str, Any]:
                 receipt.update(status="blocked", failure_class="server_shutdown_failed")
             if receipt["process_cleanup"] == "cleanup_unconfirmed":
                 receipt["effect_uncertain"] = True
+        if turn_attempted and receipt["status"] != "completed":
+            receipt["effect_uncertain"] = True
     return receipt
 
 

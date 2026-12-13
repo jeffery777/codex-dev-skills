@@ -56,6 +56,7 @@ class AppServerHandoffTests(unittest.TestCase):
         r["prompts"] = ["first", "second"]
         result = MODULE.execute(r)
         self.assertEqual("completed", result["status"], result)
+        self.assertFalse(result["effect_uncertain"])
         self.assertEqual(["turn_1", "turn_2"], [t["turn_id"] for t in result["results"]])
         self.assertEqual(1, len(self.calls("initialize")))
         self.assertEqual("read-only", result["sandbox"])
@@ -172,6 +173,38 @@ class AppServerHandoffTests(unittest.TestCase):
         self.assertEqual("client_approval_or_tool_required", result["failure_class"])
         self.assertTrue(result["effect_uncertain"])
         self.assertEqual(1, len(self.calls("turn/start")))
+
+    def test_second_failure_retains_verified_prefix_without_replay(self):
+        self.request.pop("prompt")
+        result = self.execute("second_failure", prompts=["first", "second", "third"])
+        self.assertEqual(result["failure_class"], "turn_failed")
+        self.assertTrue(result["effect_uncertain"])
+        self.assertEqual([row["turn_id"] for row in result["results"]], ["turn_1"])
+        self.assertEqual(len(self.calls("turn/start")), 2)
+
+    def test_write_before_failure_stays_uncertain_even_with_interrupt_ack(self):
+        auth = {"session_action_authorized": True, "workspace_write_authorized": True,
+                "exclusive_writer": True}
+        for case, failure in [("late_completion", "timeout"), ("wrong_completion", "completion_thread_mismatch"),
+                              ("failed_turn", "turn_failed"), ("history_error", "turn_readback_mismatch"),
+                              ("readback_wrong", "thread_id_mismatch"), ("exit_after_ack", "early_exit"),
+                              ("interrupt_refused", "timeout")]:
+            with self.subTest(case=case):
+                output = self.workspace / "result.txt"
+                if output.exists():
+                    output.unlink()
+                result = self.execute(case, sandbox="workspace-write", prompt="write-fixture", authorization=auth)
+                self.assertEqual(output.read_text(), "intended fixture result\n")
+                self.assertEqual(result["status"], "blocked")
+                self.assertEqual(result["failure_class"], failure)
+                self.assertTrue(result["effect_uncertain"])
+                self.assertEqual(result["last_turn_id"], "turn_1")
+                if case in {"late_completion", "wrong_completion"}:
+                    self.assertTrue(result["interrupt_requested"])
+                if case == "interrupt_refused":
+                    self.assertFalse(result["interrupt_requested"])
+        self.assertEqual(len(self.calls("turn/start")), 7)
+        self.assertEqual(len(self.calls("turn/interrupt")), 3)
 
     def test_timeout_is_bounded_and_does_not_replay(self):
         result = self.execute("timeout")

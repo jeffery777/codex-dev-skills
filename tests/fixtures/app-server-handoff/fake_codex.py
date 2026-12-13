@@ -106,11 +106,25 @@ for line in sys.stdin:
         if case == "event_before_ack":
             emit(completion)
         emit({"id": serial, "result": {"turn": {"id": turn["id"], "status": "inProgress", "error": None}}})
+        if case == "exit_after_ack":
+            raise SystemExit(0)
+        if case in {"late_completion", "interrupt_refused"}:
+            continue
+        if case == "second_failure" and len(state["threads"][tid]["turns"]) == 2:
+            turn["status"] = "failed"
+        if case == "history_error":
+            completion = copy.deepcopy(completion)
+            turn["error"] = {"message": "unconfirmed"}
+            save()
         if case != "event_before_ack":
             emit(completion)
         continue
     elif method == "turn/interrupt":
-        pass
+        if case == "interrupt_refused":
+            emit({"id": serial, "error": {"code": -32600, "message": "no active turn"}})
+            continue
+        if case == "late_completion":
+            emit(completion)
     else:
         emit({"id": serial, "error": {"code": -32601, "message": "unsupported fixture method"}})
         continue

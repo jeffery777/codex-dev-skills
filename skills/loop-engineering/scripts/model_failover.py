@@ -6,6 +6,7 @@ validation does not establish the authenticity of authorization or qualification
 """
 from __future__ import annotations
 
+import argparse
 import hashlib
 import json
 import re
@@ -214,10 +215,12 @@ def _validate(p):
         raise FailoverError('missing-stage-lineage')
 
 
-def select_next(payload):
+def select_next(payload, *, checkpoint_sha256: str | None = None):
     """Validate trusted summaries and return a plan, never a dispatch receipt.
 
     Malformed input raises FailoverError. Well-formed unsafe input returns blocked.
+    The trusted parent supplies the current committed snapshot digest separately.
+    Never derive it from the candidate request. Even empty histories need a match.
     All timestamps are trusted-parent integer epoch seconds; limits are tokens.
     """
     _validate(payload)
@@ -235,6 +238,10 @@ def select_next(payload):
 
     if not p['enabled']:
         return blocked('policy-disabled')
+    if checkpoint_sha256 is None:
+        return blocked('lineage-checkpoint-required')
+    if type(checkpoint_sha256) is not str or checkpoint_sha256 != identity_digest(p):
+        return blocked('lineage-checkpoint-mismatch')
     if any(e['cause'] == 'unknown-write' for e in events):
         return blocked('write-outcome-readback-required')
     if events and events[-1]['cause'] in ['auth', 'permission', 'config', 'context', 'secret']:
@@ -341,7 +348,11 @@ def parse_payload(raw):
 
 def main():
     try:
-        output = select_next(parse_payload(sys.stdin.buffer.read(MAX_BYTES + 1)))
+        parser = argparse.ArgumentParser(allow_abbrev=False)
+        parser.add_argument('--checkpoint-sha256')
+        args = parser.parse_args()
+        output = select_next(parse_payload(sys.stdin.buffer.read(MAX_BYTES + 1)),
+                             checkpoint_sha256=args.checkpoint_sha256)
         code = 0 if output['status'] in ['planned', 'retry'] else 1
     except (ValueError, UnicodeError, RecursionError) as exc:
         output = {'schema_version': 1, 'status': 'blocked', 'dispatched': False, 'reason': str(exc) if isinstance(exc, FailoverError) else 'invalid-json'}

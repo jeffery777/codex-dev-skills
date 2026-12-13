@@ -111,6 +111,13 @@ completed inherited turn, not every earlier item. Repository completion still
 requires independent diff inspection, appropriate tests and the shared review
 gates. Runtime session records may be written even for a read-only project task.
 
+After any `turn/start` attempt, a blocked handoff reports
+`effect_uncertain: true`, even when the server acknowledges an interrupt.
+An interrupt request can race with a write. Check the retained thread and turn
+IDs, persisted results, and actual affected resources before considering a
+retry. Preserve verified earlier turns. Never replay a task on the strength
+of an interrupt acknowledgement, a missing reply, or the flag alone.
+
 On `writer_conflict`, stop: Desktop idle, a loaded list, or switching views does
 not prove the other writer has released ownership. Do not stop shared processes,
 operate locks or retry on a timer. Arrange a normal owner handoff or a separately
