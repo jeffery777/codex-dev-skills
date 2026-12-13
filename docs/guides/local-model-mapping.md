@@ -6,13 +6,26 @@ Issue #316 增加預設停用、供應商中立的 V2 `agent-route` opt-in。未
 
 ## 有限的 failover 建議
 
-`loopctl.py model-failover-plan INPUT.json` 接受可信父代理提供的 V2 task 與
+`loopctl.py model-failover-plan INPUT.json --checkpoint-sha256 DIGEST` 接受可信父代理提供的 V2 task 與
 `model_failover` 摘要，沿用既有 `agent_routing.classify_task` 綁定 class、tier
 及 scope。純決策器按「公司一般、公司最高合格目標、官方訂閱目標」順序，處理
 公司服務不可用、有界服務重試及已確認能力不足的品質返工。輸入包含每個目標的
 身分、資格、可用性、公開 executor、context 預算、授權及機密排除摘要，另保留
 同一任務的事件 lineage。CLI 輸出始終為 `dispatched: false`；`planned` 或
 `retry` 只代表建議，不代表已切換模型、派工或完成驗收。
+
+即使歷史為空，啟用建議前也要核對最新紀錄。可信父端須先從受保護的完整歷史、
+目前時間及已核對的授權和資格建立本次決策快照，確認沒有其他寫入者或更新中的嘗試，
+再從這份獨立快照取得摘要。摘要涵蓋整個 `model_failover` 物件（不含外層路由
+`task`），以 Python 的 `json.dumps(snapshot, sort_keys=True, separators=(',', ':'))`
+預設 ASCII 跳脫編碼成 UTF-8，計算 SHA-256 的小寫十六進位值。事件順序須保留。
+直接執行 `model_failover.py` 時，透過標準輸入提供該物件，另傳相同選項。
+Python 呼叫端則以 `checkpoint_sha256=` 傳給 `plan_model_failover` 或 `select_next`。
+
+舊呼叫未提供摘要、摘要不符或紀錄截短時，停止建議並核對原始紀錄。
+不可對待驗檔案自行重算摘要來解除阻擋。摘要只能驗證一致性，無法辨別整組舊快照
+與舊摘要一起回退。重啟後若無法獨立確認最新版本、時間、預算或寫入結果，父端
+必須停止，不能用空歷史重新起算。父端更新任何欄位後，須重新固定完整快照。
 
 JSON schema 與合成測試不證明摘要真實、使用者授權或 runtime 資格。此功能
 預設停用，不讀取憑證、不探測服務、不保存狀態、不執行 agent。現有角色映射

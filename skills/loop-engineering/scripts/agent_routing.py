@@ -460,7 +460,8 @@ def _classify_v2(
     }
 
 
-def plan_model_failover(task: dict[str, Any], payload: dict[str, Any]) -> dict[str, Any]:
+def plan_model_failover(task: dict[str, Any], payload: dict[str, Any], *,
+                        checkpoint_sha256: str | None = None) -> dict[str, Any]:
     """Bind an advisory failover plan to the current V2 classification."""
     import model_failover
 
@@ -480,7 +481,8 @@ def plan_model_failover(task: dict[str, Any], payload: dict[str, Any]) -> dict[s
     if any(payload['task'][key] != value for key, value in expected.items()):
         raise AgentRoutingContractError('failover task does not match current V2 classification')
     return {'classification': classification,
-            'plan': model_failover.select_next(payload), 'dispatched': False}
+            'plan': model_failover.select_next(payload, checkpoint_sha256=checkpoint_sha256),
+            'dispatched': False}
 
 
 def _sandbox_is_non_widening(profile: dict[str, Any]) -> bool:

@@ -50,7 +50,7 @@ def command_context_health(path: pathlib.Path, plan_path: pathlib.Path | None = 
     return 0
 
 
-def command_model_failover_plan(path: pathlib.Path) -> int:
+def command_model_failover_plan(path: pathlib.Path, checkpoint_sha256: str | None = None) -> int:
     """Plan from trusted-parent summaries; never dispatch or establish authority."""
     try:
         with path.open('rb') as stream:
@@ -58,7 +58,8 @@ def command_model_failover_plan(path: pathlib.Path) -> int:
         document = model_failover.parse_payload(raw)
         if not isinstance(document, dict) or set(document) != {'task', 'model_failover'}:
             raise model_failover.FailoverError('failover input requires task and model_failover')
-        result = agent_routing.plan_model_failover(document['task'], document['model_failover'])
+        result = agent_routing.plan_model_failover(
+            document['task'], document['model_failover'], checkpoint_sha256=checkpoint_sha256)
     except (OSError, ValueError, UnicodeError, RecursionError) as exc:
         render({'schema_version': 1, 'status': 'blocked', 'dispatched': False,
                 'reason': str(exc) if isinstance(exc, (model_failover.FailoverError, agent_routing.AgentRoutingContractError))
@@ -1818,6 +1819,7 @@ def main(argv: list[str] | None = None) -> int:
                                 help="compare with a separately verified ordered plan")
     failover_plan = subparsers.add_parser("model-failover-plan")
     failover_plan.add_argument("path", type=pathlib.Path)
+    failover_plan.add_argument("--checkpoint-sha256", help="Latest independent trusted-parent snapshot digest")
     agent_route = subparsers.add_parser("agent-route")
     agent_route.add_argument("path", type=pathlib.Path)
     agent_route.add_argument("--runtime-facts", required=True, type=pathlib.Path)
@@ -1894,7 +1896,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "context-health":
             return command_context_health(args.path, args.project_plan)
         if args.command == "model-failover-plan":
-            return command_model_failover_plan(args.path)
+            return command_model_failover_plan(args.path, args.checkpoint_sha256)
         if args.command == "agent-route":
             return command_agent_route(
                 args.path, runtime_facts_path=args.runtime_facts

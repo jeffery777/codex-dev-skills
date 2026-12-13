@@ -1,5 +1,7 @@
 """Synthetic decision contracts; not live authorization/runtime qualification."""
 from __future__ import annotations
+import copy
+import hashlib
 import json
 import tempfile
 from contextlib import redirect_stdout
@@ -14,6 +16,12 @@ sys.path.insert(0, str(ROOT / 'skills/loop-engineering/scripts'))
 import model_failover as failover
 import loopctl
 import agent_routing
+
+
+def trusted_checkpoint(snapshot):
+    # Stand in for the parent's independent snapshot before corruption.
+    canonical = json.dumps(snapshot, sort_keys=True, separators=(',', ':')).encode()
+    return hashlib.sha256(canonical).hexdigest()
 
 
 def fixture():
@@ -75,9 +83,70 @@ class FailoverTests(unittest.TestCase):
         self.p = fixture()
 
     def select(self):
-        r = failover.select_next(self.p)
+        r = failover.select_next(self.p, checkpoint_sha256=trusted_checkpoint(self.p))
         self.assertFalse(r['dispatched'])
         return r
+
+    def test_missing_checkpoint_cannot_restart_from_empty_history(self):
+        result = failover.select_next(self.p)
+        self.assertFalse(result["dispatched"])
+        self.assertEqual(result["status"], "blocked")
+        self.assertEqual(result["reason"], "lineage-checkpoint-required")
+
+    def test_checkpoint_binds_full_snapshot_across_restart(self):
+        self.p['targets'][0]['availability']['status'] = 'unavailable'
+        for _ in range(3):
+            event(self.p, 'service', 'retriable-service', target='official')
+        checkpoint = trusted_checkpoint(self.p)
+        self.assertEqual(self.select()['reason'], 'official-service-budget-exhausted')
+        for key, value in [('events', self.p['events'][:1]), ('now', 111),
+                           ('policy', dict(self.p['policy'], service_attempt_limit=4))]:
+            changed = dict(self.p, **{key: value})
+            result = failover.select_next(changed, checkpoint_sha256=checkpoint)
+            self.assertEqual(result['reason'], 'lineage-checkpoint-mismatch')
+            self.assertFalse(result['dispatched'])
+        script = ROOT / 'skills/loop-engineering/scripts/model_failover.py'
+        for snapshot in [self.p, dict(self.p, events=self.p['events'][:1]), fixture()]:
+            run = subprocess.run([sys.executable, str(script), '--checkpoint-sha256', checkpoint],
+                                 input=json.dumps(snapshot), text=True, capture_output=True)
+            self.assertEqual(run.returncode, 1)
+            result = json.loads(run.stdout)
+            self.assertFalse(result['dispatched'])
+            self.assertEqual(result['reason'], 'official-service-budget-exhausted' if snapshot == self.p
+                             else 'lineage-checkpoint-mismatch')
+
+    def test_checkpoint_rejects_stale_or_reordered_evidence(self):
+        old = trusted_checkpoint(self.p)
+        for _ in range(2):
+            event(self.p, 'service', 'retriable-service')
+        self.p['events'][1]['observed_at'] = self.p['events'][0]['observed_at']
+        current = trusted_checkpoint(self.p)
+        for stale in [old, 'not-a-digest', True]:
+            self.assertEqual(failover.select_next(self.p, checkpoint_sha256=stale)['reason'],
+                             'lineage-checkpoint-mismatch')
+        self.assertEqual(failover.select_next(self.p, checkpoint_sha256=current)['status'], 'retry')
+        self.p['events'].reverse()
+        self.assertEqual(failover.select_next(self.p, checkpoint_sha256=current)['reason'],
+                         'lineage-checkpoint-mismatch')
+
+    def test_checkpoint_cannot_be_supplied_by_the_document(self):
+        original = route_fixture()
+        event(original['model_failover'], 'service', 'unknown-write')
+        checkpoint = trusted_checkpoint(original['model_failover'])
+        changed = copy.deepcopy(original)
+        changed['model_failover']['events'].clear()
+        with tempfile.TemporaryDirectory() as folder:
+            path = pathlib.Path(folder) / 'input.json'
+            for document, args in [(changed, []), (changed, ['--checkpoint-sha256', checkpoint]),
+                                   (dict(changed, checkpoint_sha256=checkpoint), []),
+                                   (original, ['--checkpoint-sha256', checkpoint])]:
+                path.write_text(json.dumps(document))
+                output = StringIO()
+                with redirect_stdout(output):
+                    self.assertEqual(loopctl.main(['model-failover-plan', str(path), *args]), 1)
+                result = json.loads(output.getvalue())
+                self.assertFalse(result['dispatched'])
+                self.assertEqual(result.get('plan', result)['status'], 'blocked')
 
     def test_internal_first_and_default_off(self):
         self.assertEqual(self.select()['target']['id'], 'internal')
@@ -185,7 +254,8 @@ class FailoverTests(unittest.TestCase):
                     path.write_text(raw)
                 output = StringIO()
                 with redirect_stdout(output):
-                    code = loopctl.main(['model-failover-plan', str(path)])
+                    code = loopctl.main(['model-failover-plan', str(path), '--checkpoint-sha256',
+                                         trusted_checkpoint(route_fixture()['model_failover'])])
                 self.assertEqual(code, expected)
                 result = json.loads(output.getvalue())
                 self.assertFalse(result['dispatched'])
@@ -193,7 +263,9 @@ class FailoverTests(unittest.TestCase):
 
     def test_existing_v2_classifier_binds_failover_task(self):
         document = route_fixture()
-        result = agent_routing.plan_model_failover(document['task'], document['model_failover'])
+        result = agent_routing.plan_model_failover(
+            document['task'], document['model_failover'],
+            checkpoint_sha256=trusted_checkpoint(document['model_failover']))
         self.assertEqual(result['classification']['capability_class'], 'balanced-worker')
         self.assertEqual(result['classification']['capability_tier'], 'everyday')
         self.assertEqual(result['plan']['status'], 'planned')
@@ -292,7 +364,8 @@ class FailoverTests(unittest.TestCase):
             run = subprocess.run([sys.executable, str(script)], input=raw, text=True, capture_output=True)
             self.assertEqual(run.returncode, 1)
             self.assertFalse(json.loads(run.stdout)['dispatched'])
-        run = subprocess.run([sys.executable, str(script)], input=json.dumps(fixture()), text=True, capture_output=True)
+        run = subprocess.run([sys.executable, str(script), '--checkpoint-sha256', trusted_checkpoint(fixture())],
+                             input=json.dumps(fixture()), text=True, capture_output=True)
         self.assertEqual(run.returncode, 0)
         self.assertEqual(json.loads(run.stdout)['status'], 'planned')
 
