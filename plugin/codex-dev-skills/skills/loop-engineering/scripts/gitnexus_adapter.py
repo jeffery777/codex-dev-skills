@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fail-closed GitNexus 1.6.9 advisory adapter and refresh controller.
+"""Fail-closed GitNexus advisory adapter and refresh controller.
 
 GitNexus metadata and index contents are untrusted, local derived data.  This
 module never grants mutation/external-write authority and never parses the
@@ -96,6 +96,10 @@ _HOME_THREAD_LOCKS_GUARD = threading.Lock()
 
 class GitNexusAdapterError(RuntimeError):
     """Raised when qualification or a trusted precondition fails."""
+
+
+class RefreshAlreadyCurrent(GitNexusAdapterError):
+    """A cooperating writer completed the requested refresh before lock acquisition."""
 
 
 class ProcessBoundaryError(GitNexusAdapterError):
@@ -2762,7 +2766,9 @@ def _metadata_1612_diagnostic_shape(value: dict[str, Any]) -> tuple[str | None, 
         return "corrupt", "metadata-mixed-schema-profiles"
     if META_1612_REQUIRED_FIELDS - set(value):
         return "partial", "metadata-1612-required-fields-missing"
-    if set(value) - META_1612_REQUIRED_FIELDS - META_1612_REFUSED_FIELDS:
+    # 1.6.12 emits this diagnostic only for unresolved receiver calls.
+    # Recognize the producer shape for refusal, never for identity or adoption.
+    if set(value) - META_1612_REQUIRED_FIELDS - META_1612_REFUSED_FIELDS - {"unresolvedReceiverMembers"}:
         return "corrupt", "metadata-1612-unknown-fields"
     # Presence is sufficient to refuse these records, even null/empty markers.
     # Their internal formats are outside this diagnostic subset.
@@ -2879,6 +2885,33 @@ def _metadata_1612_diagnostic_shape(value: dict[str, Any]) -> tuple[str | None, 
         return "unsupported", "metadata-1612-coverage-policy-unqualified"
     if coverage["dirtyPaths"] or stats["files"] != len(hashes) or not hashes or stats["embeddings"] != 0:
         return "partial", "metadata-1612-coverage-unqualified"
+    if "unresolvedReceiverMembers" in value:
+        summary = value["unresolvedReceiverMembers"]
+        if not isinstance(summary, dict) or set(summary) - {
+            "counts", "totalSites", "omittedNames",
+            "externalCounts", "externalSites", "externalOmittedNames",
+        }:
+            return invalid
+
+        def valid_counts(names: str, sites: str, omitted: str) -> bool:
+            counts, total = summary.get(names), summary.get(sites)
+            if not isinstance(counts, dict) or len(counts) > 500 or not integer(total):
+                return False
+            if not all(text(k) and integer(n, 1) for k, n in counts.items()):
+                return False
+            if omitted not in summary:
+                return sum(counts.values()) == total
+            dropped = summary[omitted]
+            return len(counts) == 500 and integer(dropped, 1) and sum(counts.values()) + dropped <= total
+
+        if not valid_counts("counts", "totalSites", "omittedNames"):
+            return invalid
+        if {"externalCounts", "externalSites", "externalOmittedNames"} & summary.keys():
+            if not valid_counts("externalCounts", "externalSites", "externalOmittedNames") or not summary["externalSites"]:
+                return invalid
+        elif not summary["totalSites"]:
+            return invalid
+        return "unsupported", "metadata-1612-unresolved-receivers-unqualified"
     return None, None
 
 
@@ -3977,6 +4010,19 @@ def _root_lock(root: pathlib.Path, lock_directory: pathlib.Path | None) -> Itera
         lock.release()
 
 
+def automatic_refresh_candidate(metadata: MetadataResult, head: str) -> bool:
+    """Only these two observations can trigger an opted-in hook refresh."""
+    return (
+        metadata.state == "missing" and metadata.reason == "metadata-files-missing"
+        and metadata.indexed_revision is None
+    ) or (
+        metadata.state == "stale" and metadata.reason == "indexed-revision-stale"
+        and isinstance(metadata.indexed_revision, str)
+        and bool(COMMIT_RE.fullmatch(metadata.indexed_revision))
+        and metadata.indexed_revision != head
+    )
+
+
 def _require_local_1612_default_config(root: pathlib.Path, *, deadline: float | None) -> None:
     """Repository config is outside the caller-approved local execution profile."""
     _check_deadline(deadline)
@@ -4029,6 +4075,7 @@ class RefreshController:
         *,
         expected_head: str,
         explicit_opt_in: bool = False,
+        automatic: bool = False,
         deadline: float | None = None,
     ) -> RefreshResult:
         controller_deadline = _refresh_deadline(self.timeout_seconds)
@@ -4096,13 +4143,32 @@ class RefreshController:
                 raise GitNexusAdapterError("refresh refuses a dirty working tree outside the derived index")
             if before.outside_derived_dirty:
                 raise GitNexusAdapterError("refresh refuses pre-existing changes outside the derived index")
+            # A different writer may have finished since the hook observation.
+            # Re-evaluate under the repository lock, using the locked snapshot.
+            current = assess_metadata(repository, before, self.qualification, deadline=deadline)
+            if current.state == "missing":
+                try:
+                    index_fd = _open_directory_nofollow(root / ".gitnexus")
+                except FileNotFoundError:
+                    pass
+                else:
+                    try:
+                        with os.scandir(index_fd) as entries:
+                            if next(entries, None) is not None:
+                                raise GitNexusAdapterError("refresh refuses index remnants without metadata")
+                    finally:
+                        os.close(index_fd)
+            elif current.state not in {"fresh", "stale"}:
+                raise GitNexusAdapterError("refresh refuses invalid existing metadata")
             if self.qualification.local_1612 is not None:
-                previous_metadata, previous_state, _ = _select_metadata(root / ".gitnexus", deadline=deadline)
-                if previous_state not in (None, "missing"):
-                    raise GitNexusAdapterError("local 1.6.12 refresh refuses invalid existing metadata")
-                if previous_metadata is not None and previous_metadata["lastCommit"] == expected_head:
+                if automatic:
+                    raise GitNexusAdapterError("local 1.6.12 automatic refresh is not qualified")
+                if current.indexed_revision == expected_head:
                     raise GitNexusAdapterError("local 1.6.12 same-HEAD refresh is not qualified")
-            verify_qualification(self.qualification, deadline=deadline)
+            if automatic and current.state == "fresh":
+                raise RefreshAlreadyCurrent("automatic refresh already completed")
+            if automatic and not automatic_refresh_candidate(current, expected_head):
+                raise GitNexusAdapterError("automatic refresh is no longer eligible")
             preflight_repository = collect_repository_state(
                 root,
                 canonical_repository_id=repository.canonical_repository_id,
@@ -4495,7 +4561,7 @@ def _add_repository_arguments(parser: argparse.ArgumentParser) -> None:
 
 def _operator_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description="Default-disabled GitNexus 1.6.9 advisory adapter control plane."
+        description="Default-disabled GitNexus advisory adapter control plane."
     )
     commands = parser.add_subparsers(dest="command", required=True)
 

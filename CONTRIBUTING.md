@@ -55,7 +55,11 @@ notify-only；可選的 Codex hook 使用 `SessionStart` 與部分 `PostToolUse`
 3. 刷新前保存受追蹤檔案、既有未提交修改、`AGENTS.md`、其他 AI context
    檔案與 Git 設定／排除檔的存在狀態及內容 digest，並保存 Git status／diff
    與檔案清單作為基線。保護集合與基線未備妥前，不執行刷新命令。
-4. 驗證 repository 設定並執行刷新：
+4. 先查核實際 Git 控制檔。GitNexus 1.6.12 即使用 `--index-only` 仍可能在
+   `.git/info/exclude` 新增 `.gitnexus/`。只有 tracked `.gitignore` 並不足夠。
+   若該控制檔缺少有效的 `.gitnexus/` 或 `.gitnexus` 獨立行、控制路徑不安全，
+   或不確定工具是否會寫入，停止並採原始碼／Git 查讀，不自動修改排除檔。
+   通過前述檢查後，驗證 repository 設定並執行刷新：
 
    ```bash
    ./scripts/project-python scripts/validate-gitnexus-config.py

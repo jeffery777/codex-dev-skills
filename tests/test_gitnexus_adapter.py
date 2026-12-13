@@ -1498,6 +1498,44 @@ class RefreshControllerTests(unittest.TestCase):
             runner=runner,
         )
 
+    def test_locked_refresh_rechecks_profile_and_refuses_orphaned_store(self):
+        runner = mock.Mock()
+        directory = self.root / ".gitnexus"
+        directory.mkdir()
+        (directory / "db").write_bytes(b"keep")
+        with self.assertRaisesRegex(adapter.GitNexusAdapterError, "remnants"):
+            self.controller(runner).refresh(self.repository, expected_head=self.repository.head,
+                                            explicit_opt_in=True, automatic=True)
+        for value, error in (
+            (diagnostic_metadata_1612(self.repository), "invalid existing metadata"),
+            ({**valid_metadata(self.repository), "future": True}, "invalid existing metadata"),
+            (valid_metadata(self.repository), "no longer eligible"),
+        ):
+            write_metadata(self.root, value)
+            with self.assertRaisesRegex(adapter.GitNexusAdapterError, error):
+                self.controller(runner).refresh(self.repository, expected_head=self.repository.head,
+                                                explicit_opt_in=True, automatic=True)
+        runner.assert_not_called()
+        self.assertEqual(b"keep", (directory / "db").read_bytes())
+
+    def test_automatic_refresh_accepts_initial_and_stale_revision(self):
+        def runner(argv, **kwargs):
+            write_metadata(self.root, valid_metadata(self.repository))
+            return subprocess.CompletedProcess(argv, 0, b"", b"")
+        for initial in (True, False):
+            if not initial:
+                write_metadata(self.root, {**valid_metadata(self.repository), "lastCommit": "b" * 40})
+                self.gitnexus_home = self.directory / "second-home"
+                self.gitnexus_home.mkdir()
+            result = self.controller(runner).refresh(self.repository, expected_head=self.repository.head,
+                                                     explicit_opt_in=True, automatic=True)
+            self.assertEqual("refreshed", result.status, result.reason)
+        self.gitnexus_home = self.directory / "handoff-home"
+        self.gitnexus_home.mkdir()
+        with self.assertRaises(adapter.RefreshAlreadyCurrent):
+            self.controller(self.fail).refresh(self.repository, expected_head=self.repository.head,
+                                               explicit_opt_in=True, automatic=True)
+
     def test_explicit_native_git_is_used_across_refresh_pre_and_postconditions(self):
         real_git_text = shutil.which("git", path=os.defpath)
         self.assertIsNotNone(real_git_text)
@@ -3113,6 +3151,23 @@ class Metadata1612DiagnosticTests(unittest.TestCase):
             self.assertEqual("incompatible", handshake["status"])
             self.assertTrue(all(c["state"] == "unsupported" for c in handshake["capabilities"].values()))
         self.assertFalse((self.root / ".gitnexus" / adapter.INDEX_IDENTITY_FILENAME).exists())
+
+    def test_receiver_diagnostic_is_recognized_but_never_adopted(self):
+        summary = {"counts": {"resolve": 3}, "totalSites": 3,
+                   "externalCounts": {"log": 1}, "externalSites": 1}
+        value = {**self.value, "unresolvedReceiverMembers": summary}
+        write_metadata(self.root, value)
+        result = self.assess()
+        self.assertEqual(("unsupported", "metadata-1612-unresolved-receivers-unqualified"),
+                         (result.state, result.reason))
+        self.assertIsNone(result.index_identity)
+        self.assertIsNone(result.metadata_digest)
+        for bad in (None, {}, {**summary, "totalSites": True}, {**summary, "other": 1},
+                    {**summary, "externalSites": 2}, {**summary, "omittedNames": 1}):
+            self.assertEqual("corrupt", adapter._metadata_1612_diagnostic_shape(
+                {**value, "unresolvedReceiverMembers": bad})[0])
+        self.assertEqual(("corrupt", "metadata-1612-unknown-fields"),
+                         adapter._metadata_1612_diagnostic_shape({**value, "future": True}))
 
     def test_unicode_metadata_stays_unqualified_without_a_memory_digest(self):
         for name in ("文件.md", "café.py", "line\nname.py"):
