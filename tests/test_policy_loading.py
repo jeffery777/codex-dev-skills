@@ -49,6 +49,21 @@ class PolicyLoadingTests(unittest.TestCase):
                         headings.update(re.findall(r'<a id="([^"]+)"', target_text))
                         self.assertIn(anchor, headings)
 
+    def test_judgment_and_blocked_work_stay_in_their_entry_points(self) -> None:
+        contract = sections((ROOT / 'policies/reusable-workflow-contract.md').read_text())
+        brief = sections((ROOT / 'templates/orchestration/agent-task-brief.template.md').read_text())
+        for text, obligations in (
+            (contract['Contextual Prompt Composition'],
+             ('最終驗收', '獨立驗證成果', '乾淨上下文', '重建成本', '獨立性、資格')),
+            (contract['Decision And Stop Conditions'],
+             ('延伸研究', '原生委派', '逐項核對', '記錄處置', '必要掃描')),
+            (brief['Continue And Escalate'],
+             ('停止相依工作', '量測數據與來源', '可行替代方案', 'partial 或 failed')),
+        ):
+            for obligation in obligations:
+                with self.subTest(obligation=obligation):
+                    self.assertIn(obligation, text)
+
     def test_required_scenarios_keep_discoverable_obligations(self) -> None:
         text = (ROOT / 'policies/reusable-workflow-contract.md').read_text()
         rows = [line for line in text.splitlines() if line.startswith('| ')]
