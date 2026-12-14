@@ -47,6 +47,10 @@ Skip 依適用判準及原因判讀，不一律算失敗；必跑情境未執行
 驗收失敗時記錄核心檢查、原因與修正假設；按共用契約的返工政策回報能力重評，
 不以工具呼叫數當修正輪次，不因重評門檻放棄已指派工作。
 
+硬性限制無法同時滿足時，停止相依工作，交回主代理決策。列出衝突條件、
+量測數據與來源、已知原因、未知事項、影響及可行替代方案。缺數據時明列缺口。
+保留失敗證據，續做獨立且已授權的部分，受阻工作標為 partial 或 failed。
+
 ### Correction Record (only after an acceptance failure)
 
 - Packet lineage and correction rounds: `<existing packet; count only hypothesized correction plus required check>`

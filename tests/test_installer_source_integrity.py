@@ -161,7 +161,7 @@ exec "REAL_MV" "$@"
 
 
 class CoreTransitionFixture(InstallerFixture):
-    def assert_core_transition(self, version, revision, count, *, target_revision=None):
+    def assert_core_transition(self, version, revision, count, *, target_revision=None, check_partial=False):
         target_source = ROOT
         target_version = CURRENT_VERSION
         if target_revision is not None:
@@ -183,7 +183,10 @@ class CoreTransitionFixture(InstallerFixture):
         prior_directories = sorted(p.relative_to(core_root).as_posix()
                                    for p in core_root.rglob("*") if p.is_dir())
         self.assertEqual(count, len(prior_files))
-        if version in {"0.39.0", "0.40.0", "0.41.0", "0.41.1", "0.41.2"} and version != target_version:
+        require_all = check_partial or (
+            version in {"0.39.0", "0.40.0", "0.41.0", "0.41.1", "0.41.2"} and version != target_version
+        )
+        if require_all:
             before = self.snapshot()
             refused = self.run_installer("update", "codex-review-workflow", "--source", target_source)
             self.assertNotEqual(0, refused.returncode)
@@ -229,7 +232,7 @@ class CoreTransitionFixture(InstallerFixture):
         self.assertNotEqual(0, result.returncode)
         self.assertEqual(before, self.snapshot())
         extra.unlink()  # Remove only this test-owned input to exercise the accepted path.
-        if version in {"0.39.0", "0.40.0", "0.41.0", "0.41.1", "0.41.2"} and version != target_version:
+        if require_all:
             before = self.snapshot()
             refused = self.run_installer("update", "codex-review-workflow", "--source", old_source)
             self.assertNotEqual(0, refused.returncode)
@@ -761,6 +764,45 @@ exec "''' + real + '''" "$@"
                 inventory.check_payload(receipt["artifacts"], self.roots)
                 self.assertEqual(b"preserve", sentinel.read_bytes())
 
+    def test_issue430_delegation_mapping(self):
+        revision = "7e3e2186838ae7f6cab33c5fef4c8aa0053089a1"
+        prior = json.loads(subprocess.check_output(
+            ["git", "-C", str(ROOT), "show", f"{revision}:installer/source-catalogs.json"]))
+        self.assertEqual(33, len(prior["catalogs"]))
+        self.assertEqual(prior["catalogs"], REGISTRY["catalogs"][:33])
+        old, new = REGISTRY["catalogs"][32:34]
+        self.assertEqual(revision, new["reviewed_revision"])
+        self.assertEqual(old["version"], new["version"])
+        self.assertEqual(old["core"], new["core"])
+        self.assertNotIn(new["catalog_sha256"], [c["catalog_sha256"] for c in prior["catalogs"]])
+        source = self.fixed_source(revision)
+        self.assertEqual(new, inventory.load_source(source, REGISTRY["catalogs"])[0])
+        expected = json.loads(json.dumps(old["groups"]))
+        changed = set()
+        for group in expected.values():
+            for artifact in group["artifacts"]:
+                for path, record in artifact["files"].items():
+                    relative = Path(artifact["source"]) / path
+                    digest = hashlib.sha256((source / relative).read_bytes()).hexdigest()
+                    if digest != record["sha256"]:
+                        changed.add(relative.as_posix())
+                        record["sha256"] = digest
+        self.assertEqual(expected, new["groups"])
+        self.assertEqual(changed, {
+            "policies/reusable-workflow-contract.md",
+            "templates/orchestration/agent-task-brief.template.md",
+        })
+
+    def test_issue430_same_version_roundtrip(self):
+        self.assert_core_transition("0.43.0", "9a594299e69dc1c9ffeaef377900fb77819a6cfb", 31,
+                                    target_revision="7e3e2186838ae7f6cab33c5fef4c8aa0053089a1", check_partial=True)
+
+    def test_issue430_receipt_failure_restores_tree(self):
+        self.assert_receipt_fault_restores_tree(
+            "0.43.0", "9a594299e69dc1c9ffeaef377900fb77819a6cfb",
+            target_revision="7e3e2186838ae7f6cab33c5fef4c8aa0053089a1",
+        )
+
     def test_issue428_recovery_mapping(self):
         revision = "9a594299e69dc1c9ffeaef377900fb77819a6cfb"
         prior = json.loads(subprocess.check_output(
@@ -969,7 +1011,7 @@ exec "''' + real + '''" "$@"
     def test_v0412_adapter_to_current_receipt_fault_restores_exact_tree(self):
         self.assert_receipt_fault_restores_tree("0.41.2", "2bbb8af162df9fa9797014e19d60b0d43051e72e")
 
-    def assert_receipt_fault_restores_tree(self, version, revision):
+    def assert_receipt_fault_restores_tree(self, version, revision, *, target_revision=None):
         catalog = next(c for c in REGISTRY["catalogs"] if c["reviewed_revision"] == revision)
         self.seed(version, groups=list(catalog["groups"]), snapshot_revision=revision)
         sibling = self.home / ".agents/skills/unmanaged-receipt-rollback/notes.txt"
@@ -977,8 +1019,9 @@ exec "''' + real + '''" "$@"
         sibling.write_bytes(b"unmanaged release fixture; preserve\n")
         sibling.chmod(0o600)
         overrides = self.fake_mv("receipt")
+        source_args = ("--source", self.fixed_source(target_revision)) if target_revision else ()
         before = self.snapshot()
-        result = self.run_installer("update", "--all", overrides=overrides)
+        result = self.run_installer("update", "--all", *source_args, overrides=overrides)
         self.assertNotEqual(0, result.returncode, result.stdout)
         self.assertIn("injected-receipt", result.stderr, "receipt fault seam was not reached")
         self.assertEqual(before, self.snapshot())
