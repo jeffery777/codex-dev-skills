@@ -724,6 +724,52 @@ exec "''' + real + '''" "$@"
         self.assertEqual(added, selected)
         self.assertEqual(revision, identity["revision"])
 
+    def test_v0440_preserves_prior_catalogs_and_binds_source(self):
+        revision = "2cd8911d423341e338209691149cc668ab17e593"
+        prior = json.loads(subprocess.check_output(
+            ["git", "-C", str(ROOT), "show", f"{revision}:installer/source-catalogs.json"]))
+        self.assertEqual(34, len(prior["catalogs"]))
+        self.assertEqual(prior["catalogs"], REGISTRY["catalogs"][:34])
+        added = REGISTRY["catalogs"][34]
+        self.assertEqual(revision, added["reviewed_revision"])
+        self.assertEqual("0.44.0", added["version"])
+        self.assertEqual(prior["catalogs"][-1]["core"], added["core"])
+        self.assertEqual(prior["catalogs"][-1]["groups"], added["groups"])
+        self.assertNotIn(added["catalog_sha256"], [c["catalog_sha256"] for c in prior["catalogs"]])
+        selected, identity = inventory.load_source(self.fixed_source(revision), REGISTRY["catalogs"])
+        self.assertEqual(added, selected)
+        self.assertEqual(revision, identity["revision"])
+
+    def test_v0440_roundtrip_from_v0430_release_payload(self):
+        old, new = (REGISTRY["catalogs"][i] for i in (31, 34))
+        self.assertEqual("61d156bcff3d195331ae0bbc714e201f1c60d106", old["reviewed_revision"])
+        prior = self.seed("0.43.0", snapshot_revision=old["reviewed_revision"])
+        old_source = self.case / f"source-{old['reviewed_revision']}"
+        sentinel = self.home / ".agents/skills/unmanaged-432/notes.txt"
+        sentinel.parent.mkdir()
+        sentinel.write_bytes(b"preserve")
+        for source, entry in ((self.fixed_source(new["reviewed_revision"]), new), (old_source, old)):
+            with self.subTest(target=entry["version"]):
+                before = self.snapshot()
+                refused = self.run_installer("update", "codex-review-workflow", "--source", source)
+                self.assertNotEqual(0, refused.returncode)
+                self.assertIn("requires all managed groups", refused.stderr)
+                self.assertEqual(before, self.snapshot())
+                result = self.run_installer("update", "--orchestrated", "--source", source)
+                self.assertEqual(0, result.returncode, result.stderr)
+                receipt = inventory.read_receipt(self.receipt, REGISTRY["catalogs"], self.roots)
+                self.assertEqual(prior["groups"], receipt["groups"])
+                self.assertEqual(entry["reviewed_revision"], receipt["source"]["revision"])
+                self.assertEqual(entry["catalog_sha256"], receipt["source"]["catalog_sha256"])
+                inventory.check_payload(receipt["artifacts"], self.roots)
+                self.assertEqual(b"preserve", sentinel.read_bytes())
+
+    def test_v0440_receipt_failure_restores_v0430(self):
+        self.assert_receipt_fault_restores_tree(
+            "0.43.0", "61d156bcff3d195331ae0bbc714e201f1c60d106",
+            target_revision="2cd8911d423341e338209691149cc668ab17e593",
+        )
+
     def test_v0430_preserves_prior_catalogs_and_binds_source(self):
         revision = "61d156bcff3d195331ae0bbc714e201f1c60d106"
         prior = json.loads(subprocess.check_output(
