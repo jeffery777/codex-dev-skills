@@ -1,5 +1,16 @@
 # 固定來源安裝與回復 / Fixed-source installation and recovery
 
+## Issue #432 交接保護與委派決策
+
+第 35 筆映射固定在 `2cd8911d423341e338209691149cc668ab17e593`，保留前 34 筆。
+v0.44.0 與第 34 筆受管檔案相同，與 v0.43.0 正式版（第 32 筆）相比則包含
+下列 #430 和 #428 的變更。回復至舊版會失去這兩項保護。
+
+請使用能辨識兩版收據的 v0.44.0 安裝器執行升降版。先核對所有受管群組，
+再依[版本說明](releases/v0.44.0-split.md)預覽並指定乾淨的目標來源。
+產製及核對清冊時使用已驗證的 Git，排除 Git 環境覆寫、停用替換物件，
+並在乾淨副本獨立執行 `./scripts/project-python -B scripts/sync-installer-catalogs.py --check`。
+
 ## Issue #430 委派與限制衝突
 
 第 34 筆映射固定在 `7e3e2186838ae7f6cab33c5fef4c8aa0053089a1`，保留前 33 筆。
