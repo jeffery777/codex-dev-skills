@@ -1,5 +1,9 @@
 # Changelog / 變更紀錄
 
+## 0.44.0 — 交接保護與委派決策 / Handoff safeguards and delegation decisions
+
+Issue #432 整理交接結果核對、選模建議的快照要求與委派決策。既有選模建議呼叫端請先閱讀[相容性說明](docs/releases/v0.44.0-split.md)。
+
 ## 0.43.0 — 完整計畫與接收端驗證 / Project plans and recipient verification
 
 Issue #425 整理 #422 的有序計畫交接、#424 的接收端資格核對與 #420 的 GitNexus 診斷及刷新保護。詳見[準備紀錄](docs/releases/v0.43.0-split.md)的相容性和更新條件。
