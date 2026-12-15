@@ -8,6 +8,8 @@ import os
 import stat
 import subprocess
 import tempfile
+from collections.abc import Iterator
+from itertools import chain
 from pathlib import Path
 
 import yaml
@@ -185,6 +187,25 @@ def read_bounded_text(path: Path, label: str) -> tuple[str, int]:
         raise ValueError(f"{label} is not valid UTF-8: {error}") from error
 
 
+def markdown_sources(repo_root: Path) -> Iterator[Path]:
+    def fail_scan(error: OSError) -> None:
+        raise error
+
+    # Prune before descending. Only the root .work holds local artifacts.
+    excluded = {repo_root / ".work", repo_root / GENERATED_PLUGIN_ROOT}
+    for directory, subdirs, files in repo_root.walk(
+        on_error=fail_scan, follow_symlinks=False
+    ):
+        subdirs[:] = [
+            name for name in subdirs
+            if name != ".git" and directory / name not in excluded
+        ]
+        # Keep non-regular *.md entries visible to read_bounded_text.
+        for name in chain(subdirs, files):
+            if name.endswith(".md"):
+                yield directory / name
+
+
 def validate_source(repo_root: Path) -> list[str]:
     errors: list[str] = []
     policy_path = repo_root / POLICY_SOURCE
@@ -201,20 +222,20 @@ def validate_source(repo_root: Path) -> list[str]:
 
     duplicated_title = []
     markdown_paths: list[Path] = []
-    for markdown in repo_root.rglob("*.md"):
-        if (
-            markdown == policy_path
-            or ".git" in markdown.parts
-            or markdown.is_relative_to(repo_root / GENERATED_PLUGIN_ROOT)
-        ):
-            continue
-        markdown_paths.append(markdown)
-        if len(markdown_paths) > SOURCE_MAX_MARKDOWN_FILES:
-            errors.append(
-                "markdown source count exceeds "
-                f"{SOURCE_MAX_MARKDOWN_FILES}"
-            )
-            return errors
+    try:
+        for markdown in markdown_sources(repo_root):
+            if markdown == policy_path:
+                continue
+            markdown_paths.append(markdown)
+            if len(markdown_paths) > SOURCE_MAX_MARKDOWN_FILES:
+                errors.append(
+                    "markdown source count exceeds "
+                    f"{SOURCE_MAX_MARKDOWN_FILES}"
+                )
+                return errors
+    except OSError as error:
+        errors.append(f"cannot enumerate Markdown sources: {error}")
+        return errors
     markdown_bytes = 0
     for markdown in sorted(markdown_paths):
         relative = markdown.relative_to(repo_root).as_posix()
