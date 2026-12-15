@@ -1,11 +1,14 @@
 from __future__ import annotations
 
+import errno
 import os
 import pathlib
+import runpy
 import shutil
 import subprocess
 import tempfile
 import unittest
+from unittest import mock
 
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -228,6 +231,59 @@ class CodeModeToolPolicyTests(unittest.TestCase):
 
         self.assertFalse(marker.exists(), "validator executed fixture install.sh")
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+
+    def test_only_root_work_is_outside_the_markdown_budget(self) -> None:
+        fixture = self.copy_fixture("work-budget")
+        work = fixture / ".work"
+        work.mkdir()
+        for index in range(2049):
+            (work / f"{index}.md").touch()
+
+        result = self.run_validator(fixture)
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+
+        work.rename(fixture / "docs" / ".work")
+        result = self.run_validator(fixture)
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn("markdown source count exceeds 2048", result.stdout)
+
+    def test_local_policy_copy_does_not_mask_duplicate_sources(self) -> None:
+        fixture = self.copy_fixture("work-duplicates")
+        local = fixture / ".work" / "history" / "copy.md"
+        local.parent.mkdir(parents=True)
+        shutil.copyfile(POLICY_SOURCE, local)
+        result = self.run_validator(fixture)
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+
+        for directory in ("docs/.work", ".work-notes"):
+            duplicate = fixture / directory / "copy.md"
+            duplicate.parent.mkdir()
+            shutil.copyfile(local, duplicate)
+        result = self.run_validator(fixture)
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn("policy title duplicated", result.stdout)
+        self.assertIn("docs/.work/copy.md", result.stdout)
+        self.assertIn(".work-notes/copy.md", result.stdout)
+        self.assertNotIn(".work/history/copy.md", result.stdout)
+
+    def test_directory_read_failure_blocks_validation_except_in_root_work(self) -> None:
+        fixture = self.copy_fixture("work-io")
+        local = fixture / ".work"
+        local.mkdir()
+        blocked = fixture / "docs" / "check"
+        blocked.mkdir()
+        scan = os.scandir
+
+        def guarded_scan(path):
+            self.assertNotEqual(path, local, "entered root .work")
+            if path == blocked:
+                raise OSError(errno.EIO, "synthetic read failure", str(path))
+            return scan(path)
+
+        validate = runpy.run_path(str(VALIDATOR))["validate_source"]
+        with mock.patch("os.scandir", guarded_scan):
+            errors = validate(fixture)
+        self.assertTrue(any(str(blocked) in error for error in errors), errors)
 
     def test_consistency_check_rejects_symlinked_markdown(self) -> None:
         fixture = self.copy_fixture("symlink-markdown-fixture")

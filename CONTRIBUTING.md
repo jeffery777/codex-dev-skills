@@ -182,6 +182,11 @@ This section activates none and creates no generic callback/watch framework.
 
 ## 驗證與交付
 
+Code Mode 政策驗證器會略過專案根目錄的 `.work/`，這裡只放本機工作紀錄與
+驗證產物。請把正式文件放在來源目錄。掃描範圍內的 Markdown 即使尚未加入
+Git，仍須接受檢查，包括 `docs/.work/` 及 `.work-notes/` 中的文件。
+若無法列出掃描範圍內的目錄，驗證會失敗並指出錯誤位置。
+
 使用 `scripts/project-python`，依 `AGENTS.md` 與當次風險完成必要測試、diff
 檢查、獨立審查和 gate。修改可安裝來源時同步 generated plugin，保持 CLI／
 Desktop 入口獨立及共享分層。PR 的 Issue linkage 依
