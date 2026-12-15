@@ -293,6 +293,10 @@ fetch、checkout／ownership 核對，再修改；該 repo 專屬流程不隨技
 Pinned Python 是 3.12.9，PyYAML 是唯一 Python runtime dependency。Resolver 會拒絕版本不符；
 依序選 `CODEX_PROJECT_PYTHON`、repo `.venv`、`pyenv` 或已正確的 `python3`。
 失敗先查環境，不改用另一個 Python 安裝依賴，也不複製 `.venv` 到 worktree。
+非登入 shell 若找不到 `pyenv`，先在可正常驗證的同一主機、同一 checkout
+用上方命令核對版本與 `sys.executable`。在受影響的 shell 中，僅為該次命令指定
+已核實的絕對路徑，例如 `CODEX_PROJECT_PYTHON="/verified/path/to/python3" ./scripts/project-python -B --version`。
+後續驗證沿用相同前綴。沒有可信的相符版本時停止。
 
 Focused tests、affected shards 與完整 matrix 分別記錄；PR readiness 前需完整 shards，
 hosted CI 的 required aggregate 為 `Validate repository`。`--skip-unit-tests` 只略過
@@ -568,6 +572,10 @@ pinned and PyYAML is the only runtime dependency. It selects
 `CODEX_PROJECT_PYTHON`, repo `.venv`, `pyenv`, then an already-correct `python3`,
 and rejects mismatch. Diagnose environment resolution before installing
 dependencies; do not switch interpreter or copy `.venv` into worktrees.
+If a non-login shell cannot find `pyenv`, verify the version and
+`sys.executable` in a working shell on the same host and checkout. Prefix
+each resolver invocation with `CODEX_PROJECT_PYTHON="/verified/path/to/python3"`,
+substituting the verified absolute path. Stop if no trusted match is available.
 Record focused tests, affected shards and the full matrix separately. Before
 PR readiness, all shards must pass; hosted CI exposes `Validate repository`.
 `--skip-unit-tests` skips embedded unit groups, while structural/eval/parity

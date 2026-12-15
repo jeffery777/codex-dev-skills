@@ -2,7 +2,10 @@ from __future__ import annotations
 
 import os
 import pathlib
+import shutil
 import subprocess
+import sys
+import tempfile
 import unittest
 
 
@@ -38,6 +41,34 @@ class ProjectPythonTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("could not report a Python version", result.stderr)
         self.assertNotIn("must not run", result.stdout)
+
+    def test_minimal_path_requires_a_verified_interpreter(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            root = pathlib.Path(folder)
+            scripts = root / "scripts"
+            scripts.mkdir()
+            resolver = scripts / "project-python"
+            resolver.write_bytes(RESOLVER.read_bytes())
+            resolver.chmod(0o700)
+            (root / ".python-version").write_bytes((ROOT / ".python-version").read_bytes())
+            fallback = root / "python3"
+            fallback.write_text("#!/bin/sh\necho 0.0.0\n", encoding="utf-8")
+            fallback.chmod(0o700)
+            for command in ("bash", "dirname", "tr"):
+                binary = shutil.which(command)
+                self.assertIsNotNone(binary)
+                (root / command).symlink_to(binary)
+            env = {"PATH": folder, "HOME": folder}
+            args = [str(resolver), "-B", "-c", "import sys; print(sys.executable)"]
+            rejected = subprocess.run(args, env=env, capture_output=True, text=True)
+            self.assertNotEqual(0, rejected.returncode)
+            self.assertIn("resolved Python 0.0.0", rejected.stderr)
+            self.assertIn("CODEX_PROJECT_PYTHON", rejected.stderr)
+            self.assertEqual("", rejected.stdout)
+            env["CODEX_PROJECT_PYTHON"] = sys.executable
+            accepted = subprocess.run(args, env=env, capture_output=True, text=True)
+            self.assertEqual(0, accepted.returncode, accepted.stderr)
+            self.assertEqual(sys.executable, accepted.stdout.strip())
 
     def test_repository_validator_uses_project_resolver(self) -> None:
         validator = VALIDATOR.read_text(encoding="utf-8")

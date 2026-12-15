@@ -206,6 +206,25 @@ code／diff 出現即做必要比例審查／掃描；不等最終候選。深�
 
 將驗證、略過項目、findings disposition、索引維護與剩餘授權邊界如實交接。
 
+### 硬性限制下的交接示例
+
+以下為合成案例。量測報告的最低延遲為 138 ms，驗收上限為 95 ms，
+實測超出 43 ms。固定路徑的理論下限為 119 ms，即使達到下限仍超出 24 ms。
+若改看吞吐量，合約要求每分鐘至少 760 筆，試跑最佳為 612 筆，實測短少 148 筆。
+配額上限為 700 筆，即使達到上限仍短少 60 筆。先核對單位、方向和來源，
+缺少可信界限時將可改善幅度列為未知。
+
+在[持久檢查點](policies/context-continuity-policy.md#durable-checkpoint-and-ownership)
+記下修訂、已通過的檢查及證據、未決事項、負責人和下一步。例中兩項驗收均受阻，
+主責應將延後或停止原方案的選項交給決策者，獨立且已授權的文件工作可繼續。
+必要掃描中斷時不得放行。舊 writer 停寫及接手條件未確認前不得接管。
+若外部請求逾時，先依請求識別碼查核實際結果，未知時不得重送。
+這段示例只補充交接內容，完整計畫、授權與驗收仍依既有契約辦理。
+
+小任務只需查目前分支時，可用 `git branch -vv --list "$(git branch --show-current)"`
+限制輸出。仍須核對 HEAD、工作樹與適用的遠端狀態。若為 detached HEAD，
+另查確切提交及預期來源。必讀文件太長時分段查讀，確認截斷處已補齊。
+
 ## Historical Desktop Wrapper Retirement Boundary
 
 Desktop Runtime Wrapper V1 is retired. Its helper scripts, focused tests,

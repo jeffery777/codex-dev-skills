@@ -28,7 +28,7 @@ exec_checked() {
     fail "$label could not report a Python version"
   fi
   [[ "$actual_version" == "$EXPECTED_VERSION" ]] \
-    || fail "$label resolved Python $actual_version; expected $EXPECTED_VERSION"
+    || fail "$label resolved Python $actual_version; expected $EXPECTED_VERSION. Verify the interpreter path and set CODEX_PROJECT_PYTHON for this invocation."
 
   cd "$ROOT_DIR"
   exec "$@" "${PYTHON_ARGS[@]}"
