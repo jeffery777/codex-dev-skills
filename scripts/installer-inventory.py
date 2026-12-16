@@ -14,6 +14,12 @@ import sys
 REGISTRY = Path(__file__).resolve().parents[1] / "installer/source-catalogs.json"
 
 
+class PayloadError(ValueError):
+    def __init__(self, reason: str, path: Path):
+        super().__init__(f"{reason}: {path}")
+        self.reason = reason
+
+
 def fail(message: str) -> None:
     raise ValueError(message)
 
@@ -28,16 +34,16 @@ def relative(value: str, empty: bool = False) -> str:
 def no_links(path: Path) -> None:
     for parent in (path, *path.parents):
         if parent.is_symlink():
-            fail(f"symlink inventory path: {parent}")
+            raise PayloadError("symlink inventory path", parent)
 
 
 def read_file(path: Path) -> bytes:
     no_links(path)
     metadata = path.lstat()
     if not stat.S_ISREG(metadata.st_mode) or metadata.st_nlink != 1:
-        fail(f"unsafe or hardlinked inventory file: {path}")
+        raise PayloadError("unsafe or hardlinked inventory file", path)
     if metadata.st_size > 8 * 1024 * 1024:
-        fail(f"inventory input exceeds 8 MiB limit: {path}")
+        raise PayloadError("inventory input exceeds 8 MiB limit", path)
     with path.open("rb") as stream:
         return stream.read(8 * 1024 * 1024 + 1)
 
@@ -59,23 +65,23 @@ def manifest(path: Path, expected_type: str) -> dict:
         paths = [("", path)]
     else:
         if not path.is_dir():
-            fail(f"missing managed directory: {path}")
+            raise PayloadError("missing managed directory", path)
         paths = []
         actual_dirs = set()
         for base, dirs, files in os.walk(path, followlinks=False):
             for name in dirs:
                 child = Path(base) / name
                 if child.is_symlink():
-                    fail(f"symlink in managed directory: {child}")
+                    raise PayloadError("symlink in managed directory", child)
                 actual_dirs.add(child.relative_to(path).as_posix())
             paths.extend(((Path(base) / name).relative_to(path).as_posix(), Path(base) / name) for name in files)
         required_dirs = {p.as_posix() for rel, _ in paths for p in PurePosixPath(rel).parents if str(p) != "."}
         if actual_dirs != required_dirs:
-            fail(f"unknown empty directory in managed payload: {path}")
+            raise PayloadError("unknown empty directory in managed payload", path)
     for candidate in [path, *path.rglob("*")] if expected_type == "directory" else [path]:
         metadata = candidate.lstat()
         if metadata.st_uid != os.getuid() or metadata.st_mode & 0o022:
-            fail(f"untrusted owner or writable payload: {candidate}")
+            raise PayloadError("untrusted owner or writable payload", candidate)
     return {rel: {"sha256": hashlib.sha256(read_file(file)).hexdigest(),
                   "executable": bool(file.lstat().st_mode & 0o111)} for rel, file in sorted(paths)}
 
@@ -143,8 +149,23 @@ def load_source(source: Path, catalogs: list[dict]) -> tuple[dict, dict]:
         for artifact in group["artifacts"]:
             prefix = relative(artifact["source"])
             expected = artifact["files"]
-            if manifest(source / prefix, artifact["type"]) != expected:
-                fail(f"source payload differs from reviewed catalog: {prefix}")
+            # Report only the reviewed prefix. Extra names may contain secrets
+            # or control characters, even when a file fails an earlier check.
+            try:
+                actual = manifest(source / prefix, artifact["type"])
+            except PayloadError as error:
+                raise ValueError(f"{error.reason}: {prefix}") from None
+            except OSError as error:
+                raise ValueError(f"cannot read source payload: {prefix} (errno {error.errno})") from None
+            if actual != expected:
+                message = f"source payload differs from reviewed catalog: {prefix}"
+                extra = actual.keys() - expected.keys()
+                if extra:
+                    message += f" ({len(extra)} extra file" + ("s" if len(extra) != 1 else "")
+                    if any(PurePosixPath(name).match("__pycache__/*.pyc") for name in extra):
+                        message += ", including __pycache__/*.pyc"
+                    message += "). Use --source with a clean checkout of the verified revision."
+                fail(message)
             tracked = {p[len(prefix) + 1:]: v for p, v in tree.items() if p.startswith(prefix + "/")} if artifact["type"] == "directory" else {"": tree.get(prefix)}
             if set(tracked) != set(expected):
                 fail(f"Git source inventory differs: {prefix}")

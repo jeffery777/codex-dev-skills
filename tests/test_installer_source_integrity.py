@@ -339,6 +339,51 @@ exec "''' + real + '''" "$@"
         self.assertTrue(core_root.is_dir())
         self.assertEqual([], list(core_root.iterdir()))
 
+    def test_extra_bytecode_is_rejected_with_clean_source_guidance(self):
+        source = self.fixed_source(CURRENT_CATALOGS[0]["reviewed_revision"])
+        cache = source / "skills/loop-engineering/scripts/__pycache__"
+        cache.mkdir()
+        extra = cache / "probe.cpython-312.pyc"
+        extra.write_bytes(b"unreviewed")
+        with self.assertRaisesRegex(ValueError, "source payload differs from reviewed catalog") as error:
+            inventory.load_source(source, REGISTRY["catalogs"])
+        message = str(error.exception)
+        self.assertIn("skills/loop-engineering", message)
+        self.assertIn("1 extra", message)
+        self.assertIn("__pycache__/*.pyc", message)
+        self.assertNotIn(extra.name, message)
+        self.assertIn("--source", message)
+        self.assertEqual(b"unreviewed", extra.read_bytes())
+
+    def test_extra_file_diagnostic_is_bounded_and_single_line(self):
+        source = self.fixed_source(CURRENT_CATALOGS[0]["reviewed_revision"])
+        directory = source / "skills/loop-engineering"
+        (directory / "token-ABC123.txt").touch()
+        for index in range(19):
+            (directory / (f"{index:02d}\n::warning::\x1b" + "x" * 180)).touch()
+        with self.assertRaisesRegex(ValueError, "source payload differs from reviewed catalog") as error:
+            inventory.load_source(source, REGISTRY["catalogs"])
+        message = str(error.exception)
+        self.assertIn("20 extra", message)
+        self.assertNotIn("ABC123", message)
+        self.assertNotIn("__pycache__", message)
+        self.assertNotIn("::warning::", message)
+        self.assertNotIn("\x1b", message)
+        self.assertEqual([message], message.splitlines())
+        self.assertLess(len(message), 400)
+
+    def test_unsafe_extra_file_is_rejected_without_printing_its_name(self):
+        source = self.fixed_source(CURRENT_CATALOGS[0]["reviewed_revision"])
+        extra = source / "skills/loop-engineering/token-ABC123\n::error::injected"
+        extra.touch()
+        extra.chmod(0o666)
+        with self.assertRaisesRegex(ValueError, "untrusted owner or writable payload") as error:
+            inventory.load_source(source, REGISTRY["catalogs"])
+        message = str(error.exception)
+        self.assertNotIn("ABC123", message)
+        self.assertNotIn("::error::", message)
+        self.assertEqual([message], message.splitlines())
+
     def test_selected_source_guards_reject_payload_catalog_and_repository_drift(self):
         self.seed()
         cases = (("skills/code-review/SKILL.md", "bytes", "source payload differs"),
