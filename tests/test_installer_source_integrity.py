@@ -769,6 +769,32 @@ exec "''' + real + '''" "$@"
         self.assertEqual(added, selected)
         self.assertEqual(revision, identity["revision"])
 
+    def test_planning_mapping_and_same_version_roundtrip(self):
+        revision = "5d838d228a4eb0074171876a7850e31c905b40dd"
+        prior = json.loads(subprocess.check_output(
+            ["git", "-C", str(ROOT), "show", f"{revision}:installer/source-catalogs.json"]))
+        self.assertEqual(35, len(prior["catalogs"]))
+        self.assertEqual(prior["catalogs"], REGISTRY["catalogs"][:35])
+        old, new = REGISTRY["catalogs"][34:36]
+        self.assertEqual(revision, new["reviewed_revision"])
+        self.assertEqual(old["version"], new["version"])
+        self.assertEqual(old["core"], new["core"])
+        self.assertNotEqual(old["catalog_sha256"], new["catalog_sha256"])
+        self.seed(old["version"], snapshot_revision=old["reviewed_revision"])
+        old_source = self.case / f"source-{old['reviewed_revision']}"
+        for source, entry in ((self.fixed_source(revision), new), (old_source, old)):
+            with self.subTest(revision=entry["reviewed_revision"]):
+                before = self.snapshot()
+                refused = self.run_installer("update", "codex-review-workflow", "--source", source)
+                self.assertIn("requires all managed groups", refused.stderr)
+                self.assertNotEqual(0, refused.returncode)
+                self.assertEqual(before, self.snapshot())
+                result = self.run_installer("update", "--orchestrated", "--source", source)
+                self.assertEqual(0, result.returncode, result.stderr)
+                receipt = inventory.read_receipt(self.receipt, REGISTRY["catalogs"], self.roots)
+                self.assertEqual(entry["catalog_sha256"], receipt["source"]["catalog_sha256"])
+                inventory.check_payload(receipt["artifacts"], self.roots)
+
     def test_v0440_preserves_prior_catalogs_and_binds_source(self):
         revision = "2cd8911d423341e338209691149cc668ab17e593"
         prior = json.loads(subprocess.check_output(

@@ -106,6 +106,20 @@ class PolicyLoadingTests(unittest.TestCase):
                         if target.parent == root / 'policies':
                             pending.append(target)
 
+    def test_planning_filesystem_hint_precedes_policy_links(self) -> None:
+        for root in (ROOT, ROOT / 'plugin/codex-dev-skills'):
+            with self.subTest(root=root):
+                entry = (root / 'skills/planning/SKILL.md').read_text()
+                hint, link, _ = entry.partition('../../policies/engineering-workflow-contract.md')
+                self.assertTrue(link)
+                self.assertIn('僅限 filesystem 安裝', hint)
+                self.assertIn('root="${CODEX_TEMPLATES_DIR:-$HOME/.codex/templates}"', hint)
+                self.assertIn('$root/orchestration/policies/core-contract-loading.md', hint)
+                validator = '"$root/scripts/validate-core-contract-snapshot.py" --root "$root" --layout filesystem'
+                self.assertLess(hint.index(validator), hint.index('$root/orchestration/core/contracts/'))
+                for required in ('驗證失敗即停止', 'workflow.md', 'authorization-and-stops.md', '全文'):
+                    self.assertIn(required, hint)
+
     def test_simple_entries_preserve_core_loading_and_conditional_policy_triggers(self) -> None:
         contract = (ROOT / 'policies/reusable-workflow-contract.md').read_text()
         self.assertIn('core-contract-loading.md', contract)

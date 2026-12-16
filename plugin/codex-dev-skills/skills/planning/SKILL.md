@@ -7,6 +7,12 @@ description: Clarify an ambiguous development request or plan a change when scop
 
 Runtime compatibility: shared
 
+僅限 filesystem 安裝，令 `root="${CODEX_TEMPLATES_DIR:-$HOME/.codex/templates}"`。
+先依 `$root/orchestration/policies/core-contract-loading.md` 執行
+`python3 "$root/scripts/validate-core-contract-snapshot.py" --root "$root" --layout filesystem`。
+驗證失敗即停止相依工作。成功後從 `$root/orchestration/core/contracts/` 讀取
+`workflow.md` 與 `authorization-and-stops.md` 全文，勿回退至原始碼的 vendor 路徑。
+
 工程階段與完成標準共用 `../../policies/engineering-workflow-contract.md`；
 filesystem 安裝改讀 `${CODEX_TEMPLATES_DIR:-$HOME/.codex/templates}/orchestration/policies/engineering-workflow-contract.md`。
 Runtime 操作依當次 adapter 與能力證據選取，既有 Codex qualification 仍適用。
