@@ -15,6 +15,29 @@ VALIDATOR = ROOT / "scripts" / "validate-repo.sh"
 
 
 class ProjectPythonTests(unittest.TestCase):
+    def test_imports_leave_no_bytecode_in_parent_or_child(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            root = pathlib.Path(folder)
+            for name in ("parent_probe", "child_probe"):
+                (root / f"{name}.py").write_text("value = 438\n", encoding="utf-8")
+            env = os.environ.copy()
+            env.pop("PYTHONDONTWRITEBYTECODE", None)
+            env.pop("PYTHONPYCACHEPREFIX", None)
+            env["PYTHONPATH"] = folder
+            program = (
+                "import parent_probe, subprocess, sys\n"
+                "print(parent_probe.value, sys.dont_write_bytecode, flush=True)\n"
+                "subprocess.run([sys.executable, '-c', "
+                "'import child_probe, sys; print(child_probe.value, sys.dont_write_bytecode)'], "
+                "check=True)\n"
+            )
+            result = subprocess.run(
+                [str(RESOLVER), "-c", program], env=env, text=True, capture_output=True,
+            )
+            self.assertEqual(0, result.returncode, result.stderr)
+            self.assertEqual(["438 True", "438 True"], result.stdout.splitlines())
+            self.assertFalse((root / "__pycache__").exists())
+
     def test_resolver_uses_exact_tracked_version(self) -> None:
         expected = (ROOT / ".python-version").read_text(encoding="utf-8").strip()
         result = subprocess.run(

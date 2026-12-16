@@ -182,6 +182,16 @@ This section activates none and creates no generic callback/watch framework.
 
 ## 驗證與交付
 
+請用 `./scripts/project-python` 執行本機 Python 驗證。它會設定
+`PYTHONDONTWRITEBYTECODE=1`，讓本次執行及繼承此環境的 Python 子程序
+在匯入模組時不寫入位元碼。這項設定不會清除既有快取。
+
+若安裝器回報 `source payload differs from reviewed catalog` 並列出額外檔案數，
+請在本機檢查提示的受管目錄。訊息中的 `__pycache__/*.pyc` 表示有檔案符合
+該路徑模式。即使 Git 忽略這些檔案，安裝器仍會拒絕該來源。請保留原工作區，
+依[固定來源安裝指引](docs/installer-source-integrity.md)用 `--source` 指定已核對
+版本及遠端來源的乾淨副本。執行安裝測試時，也請從乾淨副本啟動。
+
 Code Mode 政策驗證器會略過專案根目錄的 `.work/`，這裡只放本機工作紀錄與
 驗證產物。請把正式文件放在來源目錄。掃描範圍內的 Markdown 即使尚未加入
 Git，仍須接受檢查，包括 `docs/.work/` 及 `.work-notes/` 中的文件。

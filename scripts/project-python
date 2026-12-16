@@ -4,6 +4,9 @@
 
 set -euo pipefail
 
+# Keep imports in validation and its Python children out of managed source trees.
+export PYTHONDONTWRITEBYTECODE=1
+
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 VERSION_FILE="$ROOT_DIR/.python-version"
 
