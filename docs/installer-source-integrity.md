@@ -1,5 +1,12 @@
 # 固定來源安裝與回復 / Fixed-source installation and recovery
 
+## Issue #442 的 Astra 候選與委派指引
+
+第 37 筆映射固定在 `ca9d3944000e62b4ac1a72ee07cee9e8df614ed0`，保留前 36 筆。
+與第 36 筆同為 `0.44.0`，但受管內容和 catalog 摘要不同。升級與回復都要涵蓋
+所有已受管群組。已安裝角色時請包含角色群組。保留舊資格證據，升級不會核發
+新資格，回復時也要重新核對適用性。詳見[角色設定](main-agent-and-subagent-settings.md)。
+
 ## Issue #440 規劃技能的安裝路徑
 
 第 36 筆映射固定在 `5d838d228a4eb0074171876a7850e31c905b40dd`，保留前 35 筆。
