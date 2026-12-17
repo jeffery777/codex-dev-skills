@@ -841,6 +841,59 @@ exec "''' + real + '''" "$@"
                 self.assertEqual(entry["catalog_sha256"], receipt["source"]["catalog_sha256"])
                 inventory.check_payload(receipt["artifacts"], self.roots)
 
+    def test_v0450_preserves_prior_catalogs_and_binds_source(self):
+        revision = "521d93f6d330829009c70d1dc2a8341670de1565"
+        prior = json.loads(subprocess.check_output(
+            ["git", "-C", str(ROOT), "show", f"{revision}:installer/source-catalogs.json"]))
+        self.assertEqual(38, len(prior["catalogs"]))
+        self.assertEqual(prior["catalogs"], REGISTRY["catalogs"][:38])
+        added = REGISTRY["catalogs"][38]
+        self.assertEqual(revision, added["reviewed_revision"])
+        self.assertEqual("0.45.0", added["version"])
+        self.assertEqual(prior["catalogs"][-1]["core"], added["core"])
+        self.assertEqual(prior["catalogs"][-1]["groups"], added["groups"])
+        self.assertNotIn(added["catalog_sha256"], [c["catalog_sha256"] for c in prior["catalogs"]])
+        selected, identity = inventory.load_source(self.fixed_source(revision), REGISTRY["catalogs"])
+        self.assertEqual(added, selected)
+        self.assertEqual(revision, identity["revision"])
+
+    def test_v0450_roundtrip_from_v0440_release(self):
+        self.assert_v0450_roundtrip(REGISTRY["catalogs"][34])
+
+    def test_v0450_roundtrip_from_role_defaults(self):
+        self.assert_v0450_roundtrip(REGISTRY["catalogs"][37])
+
+    def assert_v0450_roundtrip(self, old):
+        new = REGISTRY["catalogs"][38]
+        self.assertEqual("0.44.0", old["version"])
+        prior = self.seed(old["version"], groups=list(old["groups"]),
+                          snapshot_revision=old["reviewed_revision"])
+        old_source = self.case / f"source-{old['reviewed_revision']}"
+        new_source = self.fixed_source(new["reviewed_revision"])
+        sentinel = self.home / ".codex/unmanaged-446.txt"
+        sentinel.write_bytes(b"preserve")
+        for source, entry in ((new_source, new), (old_source, old), (new_source, new)):
+            with self.subTest(target=entry["reviewed_revision"]):
+                before = self.snapshot()
+                refused = self.run_installer("update", "codex-review-workflow", "--source", source)
+                self.assertNotEqual(0, refused.returncode)
+                self.assertIn("requires all managed groups", refused.stderr)
+                self.assertEqual(before, self.snapshot())
+                result = self.run_installer("update", "--all", "--source", source)
+                self.assertEqual(0, result.returncode, result.stderr)
+                receipt = inventory.read_receipt(self.receipt, REGISTRY["catalogs"], self.roots)
+                self.assertEqual(prior["groups"], receipt["groups"])
+                self.assertEqual(entry["reviewed_revision"], receipt["source"]["revision"])
+                self.assertEqual(entry["catalog_sha256"], receipt["source"]["catalog_sha256"])
+                inventory.check_payload(receipt["artifacts"], self.roots)
+                self.assertEqual(b"preserve", sentinel.read_bytes())
+
+    def test_v0450_receipt_failure_restores_v0440(self):
+        self.assert_receipt_fault_restores_tree(
+            "0.44.0", REGISTRY["catalogs"][34]["reviewed_revision"],
+            target_revision=REGISTRY["catalogs"][38]["reviewed_revision"],
+        )
+
     def test_v0440_preserves_prior_catalogs_and_binds_source(self):
         revision = "2cd8911d423341e338209691149cc668ab17e593"
         prior = json.loads(subprocess.check_output(
