@@ -1,5 +1,9 @@
 # Changelog / 變更紀錄
 
+## 0.45.0 — 共享角色預設與部署回復 / Role defaults and deployment recovery
+
+Issue #446 整理五個共享角色預設、Astra 候選、Persistent 選用條件與規劃契約載入，補充正式部署與回復原則。詳見[版本說明](docs/releases/v0.45.0-split.md)。
+
 ## 0.44.0 — 交接保護與委派決策 / Handoff safeguards and delegation decisions
 
 Issue #432 整理交接結果核對、選模建議的快照要求與委派決策。既有選模建議呼叫端請先閱讀[相容性說明](docs/releases/v0.44.0-split.md)。

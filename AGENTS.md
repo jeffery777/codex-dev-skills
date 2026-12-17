@@ -71,6 +71,15 @@ Do not sync local runtime state, credential files, application state, logs, sess
 
 ## Release State
 
+正式長期部署優先使用已核對的正式 Release。未發行的固定提交可供測試和驗收，
+須記錄完整提交與清冊摘要。驗收後若決定長期採用，先依發行流程建立新的附註標籤
+與正式 GitHub Release，再從該標籤的乾淨來源部署。不得移動舊標籤。
+
+部署前核對標籤指向的提交、Release 目標及非草稿、非預發行狀態，保留前一版
+可取得的固定來源。在隔離環境用能辨識兩版的安裝器驗證升級、回復與重新升級。
+若現有部署和前一正式版來源不同，兩者都要驗證。部署後核對全部受管群組、
+檔案與收據中的實際提交和清冊摘要。發行與部署各自須有授權。
+
 - Follow `policies/release-state-contract.md` for release preparation and
   release-sensitive review.
 - Treat `catalog.yaml` as the canonical offline source/package version; README
