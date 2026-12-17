@@ -29,7 +29,12 @@ class AgentProfileValidationTests(unittest.TestCase):
             with self.subTest(role=role), tempfile.TemporaryDirectory() as temporary:
                 profiles = self.copy_profiles(pathlib.Path(temporary))
                 path = profiles / f"loop_v2a_{role}.toml"
-                path.write_text(path.read_text().replace('"gpt-6.1-sol"', '"gpt-6-sol"'))
+                current, former = (
+                    ("gpt-6.3-astra", "gpt-6.1-sol") if role == "advanced_worker"
+                    else ("gpt-6.2-sol", "gpt-6.1-sol") if role == "routine_reviewer"
+                    else ("gpt-6.1-sol", "gpt-6-sol")
+                )
+                path.write_text(path.read_text().replace(current, former))
                 with self.assertRaises(VALIDATOR.ProfileValidationError):
                     VALIDATOR.validate(profiles, REGISTRY)
 
@@ -107,7 +112,7 @@ class AgentProfileValidationTests(unittest.TestCase):
             routine["capability_class"], routine["capability_tier"], routine["sandbox_expectation"]
         ))
         self.assertEqual(
-            ("gpt-6.1-sol", "high"),
+            ("gpt-6.2-sol", "high"),
             (
                 routine["runtime_mapping"]["model"],
                 routine["runtime_mapping"]["reasoning_effort"],
@@ -134,9 +139,10 @@ class AgentProfileValidationTests(unittest.TestCase):
 
     def test_astra_profile_bytes_remain_frozen(self) -> None:
         expected = {
-            "loop_v2a_deep_reviewer.toml": "59e0b5f013fc5e05331c0ae022a97bda7a6f245cd1e69e6f48affbcaabecc6c1",
-            "loop_v2a_exceptional_researcher.toml": "5cae673a335105f261177384e9fea423d2f7a5a6af6409895b963add476b4078",
-            "loop_v2a_security_reviewer.toml": "6df48c493a8d67e5dbdc152978e2fc6b886e5b7649e7534c9ad1b79dffe599f9",
+            "loop_v2a_advanced_worker.toml": "4fffa8895a0028c76442eb92b93eb270f1a1ce81d9e58c76bee2f99c587b2106",
+            "loop_v2a_deep_reviewer.toml": "e5e192de422d411340a91f57e236ee2f2250888c90dbb5b21d17502c15f5be25",
+            "loop_v2a_exceptional_researcher.toml": "f8e6ff1b63f80279296e4ff73059c50735a17fc5b5f22baa69ae6b417d76e22a",
+            "loop_v2a_security_reviewer.toml": "c8c79a6b3158a79b65be6a92b7acc35c575932fec6e7ab96ba63a8966b0cb1bd",
             "loop_v2a_astra_advanced_worker.toml": "126dcd5f9cde073034df91bdb2cad0e04ca2d2b02071182afe9fa1bead3be340",
             "loop_v2a_astra_deep_reviewer.toml": "73a3c766746ad0358c53260605f3cf39a7dc1869f16863cabd1f26ad8e7b1819",
             "loop_v2a_astra_security_reviewer.toml": "ffbb3e095fde9c754881f2a8c968d01dd4d844f459cf82b3118fbe927fa266f0",
@@ -173,8 +179,7 @@ class AgentProfileValidationTests(unittest.TestCase):
             with self.subTest(role=name):
                 path = PROFILE_DIR / f"{name}.toml"
                 profile = VALIDATOR.load_profile(path)
-                expected_model = "gpt-6.3-astra" if name.startswith("loop_v2a_astra_") else "gpt-6-astra"
-                self.assertEqual(expected_model, profile["model"])
+                self.assertEqual("gpt-6.3-astra", profile["model"])
                 self.assertEqual("xhigh", profile["model_reasoning_effort"])
                 text = path.read_text()
                 for key, value in former.items():
@@ -444,7 +449,7 @@ class AgentProfilePreflightTests(unittest.TestCase):
     def test_routine_reviewer_baseline_cannot_satisfy_deep_minimum(self) -> None:
         name = "loop_v2a_routine_reviewer"
         entry = self.entries[name]
-        facts = self.ready_facts("gpt-6.1-sol", "high")
+        facts = self.ready_facts("gpt-6.2-sol", "high")
         routine = VALIDATOR.preflight(
             entry,
             facts,
@@ -470,7 +475,7 @@ class AgentProfilePreflightTests(unittest.TestCase):
 
     def test_routine_reviewer_is_v2_only_and_not_a_v1_same_class_fallback(self) -> None:
         routine = self.entries["loop_v2a_routine_reviewer"]
-        facts = self.ready_facts("gpt-6.1-sol", "high")
+        facts = self.ready_facts("gpt-6.2-sol", "high")
         direct = VALIDATOR.preflight(
             routine, facts, [], enforce_tier=False, trusted_profiles=self.entries
         )

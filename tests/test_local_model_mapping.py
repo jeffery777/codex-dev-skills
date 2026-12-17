@@ -101,7 +101,7 @@ class LocalMappingTests(unittest.TestCase):
 
     def test_two_mapped_roles_share_destination(self):
         role='loop_v2a_routine_reviewer';entry=self.entries[role]
-        raw=(ROOT/'agent-profiles'/entry['file']).read_text().replace('"gpt-6.1-sol"','"synthetic-worker"').replace('"high"','"low"')
+        raw=(ROOT/'agent-profiles'/entry['file']).read_text().replace('"gpt-6.2-sol"','"synthetic-worker"').replace('"high"','"low"')
         (self.destination/entry['file']).write_text(raw)
         record={**self.record,'role':role,'profile':'role-models/'+entry['file'],'profile_sha256':mapping.digest(raw.encode()),
                 'base_profile_sha256':entry['_profile_digest'],'capability_class':entry['capability_class'],'capability_tier':entry['capability_tier']}

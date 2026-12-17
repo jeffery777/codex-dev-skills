@@ -111,7 +111,7 @@ groups:
       - source: workflows/merge-readiness-workflow.md
 
   codex-delivery-workflow:
-    description: Shared loop engineering, snapshot-verified failover recommendations, planning with filesystem Core loading guidance, bounded implementation, documentation update, ordered project handoffs with recipient verification, task-boundary assessment, decision and completion reporting, and delegated delivery workflows with model-aware task briefs and retrospective guidance. Optional GitNexus hooks recheck refresh eligibility under lock.
+    description: Shared loop engineering, snapshot-verified failover recommendations, planning with filesystem Core loading guidance, bounded implementation, documentation update, ordered project handoffs with recipient verification, task-boundary assessment, decision and completion reporting, and delegated delivery workflows with role-specific model defaults, task briefs and retrospective guidance. Optional GitNexus hooks recheck refresh eligibility under lock.
     runtime: shared
     depends_on: [shared-review-gates]
     skills:

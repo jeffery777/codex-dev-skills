@@ -46,11 +46,11 @@ this field. Routine
 read-only review can request the everyday tier while retaining the reviewer
 class. If no qualified everyday reviewer is available, use the verified
 sufficient same-class baseline; classification alone installs no new profile.
-Use GPT-6.1 Sol-high `senior` for complex but bounded implementation before
-escalating multi-trigger advanced work to GPT-6.1 Sol-medium. The nine baseline
-profiles are GPT-6 Luna-low mechanical, GPT-6 Luna-high explorer, GPT-6.1
-Sol-medium balanced/advanced, GPT-6.1 Sol-high senior, GPT-6.1 Sol-high
-read-only `routine_reviewer`, and Astra-xhigh deep/security/exceptional.
+Use GPT-6.1 Sol medium for balanced work and high for senior work.
+For multi-trigger advanced work use GPT-6.3 Astra high. The read-only
+`routine_reviewer` uses GPT-6.2 Sol high. Deep review, security review and
+exceptional research use GPT-6.3 Astra xhigh. Mechanical reading and
+exploration use GPT-6 Luna low and high respectively.
 `routine_reviewer` remains in the deep-reviewer class for everyday review only;
 it cannot satisfy deep or security work. GPT-6 baselines are current named
 profiles, not candidate-store opt-ins. The three Astra candidates remain

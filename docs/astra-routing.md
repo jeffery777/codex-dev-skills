@@ -14,8 +14,9 @@ GPT-6 Sol-medium balanced/advanced and GPT-6 Sol-high senior baselines, plus
 the read-only GPT-6 Sol-high `routine_reviewer` baseline for everyday review.
 Issue #308 subsequently migrates these four Sol profiles to GPT-6.1 Sol with
 the same efforts; see [adoption and observation](gpt61-adoption-and-observation.md).
-Issue #249's Astra-xhigh deep/security/exceptional baselines and the three
-separate Astra candidates remain unchanged. This migration is an explicit
+[Issue #444](plans/issue-444-role-defaults.md) subsequently moves advanced work
+to GPT-6.3 Astra high, deep/security/exceptional roles to GPT-6.3 Astra xhigh
+and routine review to GPT-6.2 Sol high. The three opt-in profiles remain separate. This migration is an explicit
 routing decision, not measured parity, weekly-usage savings, or a claim that
 GPT-6 was superior in this repository. The dated runtime evidence, comparison
 matrix and pilot results below remain historical and do not qualify changed
@@ -80,7 +81,7 @@ Qualification is a trusted caller assertion; the receipt is coordination evidenc
 not permission or completion. Coupled work still requires evidenced sequential
 execution even when an eligible candidate exists.
 
-The installer group remains explicit opt-in and now contains eleven files.
+The installer group remains explicit opt-in and now contains twelve files.
 Installing sources does not enable routing. Direct native role invocation bypasses
 this router; it must follow the same operator qualification policy. No personal
 configuration is installed or changed by this Issue's implementation.

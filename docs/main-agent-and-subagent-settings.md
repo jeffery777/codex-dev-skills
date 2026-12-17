@@ -36,7 +36,7 @@ and [model controls](https://learn.chatgpt.com/docs/models).
 [配對初篩](plans/issue-442-astra-adaptation.md) 未證明任何設定較快或較準。
 
 #442 將三個 `loop_v2a_astra_*` 候選設定為 `gpt-6.3-astra`／`xhigh`。
-原有九個基準角色維持不變，含 `gpt-6-astra` 的 deep、security 和 exceptional。
+[共享預設與評測](plans/issue-444-role-defaults.md) 將 advanced 改為 GPT-6.3 Astra high，deep、security 與 exceptional 改為 GPT-6.3 Astra xhigh。即使模型相同，基準與候選仍按各自角色和摘要判定。
 舊候選的資格摘要不匹配時，依既有規則回退。不要改寫舊紀錄來啟用新候選。
 歷史證據另行保存。現行資格檔每個角色只允許一筆紀錄，停用的紀錄也計入。
 同名重複會使整份資格檔遭拒。依正式程序核發新資格後才替換對應紀錄。
@@ -138,10 +138,10 @@ Composition 與 [Agent Task Brief](../templates/orchestration/agent-task-brief.t
 | --- | --- |
 | Mechanical reader／GPT-6 Luna-low | 有界輸入、明確輸出欄位、缺值處理；非機械語意交回主代理。 |
 | Explorer／GPT-6 Luna-high | 搜尋問題、證據位置、範圍與停止搜尋條件。 |
-| Worker／GPT-6.1 Sol-medium、GPT-6.1 Sol-high | 依分類選角色；指定檔案 ownership、可自行決定的局部細節、行為驗收與必要測試。 |
-| Routine reviewer／GPT-6.1 Sol-high | 唯讀 everyday review；不得用於 deep/security review 或自行修正。 |
-| Deep/security reviewer／Astra-xhigh | 唯讀、反例與風險邊界、severity／檔案證據、漏測與限制；不得自行修正或合併。 |
-| Exceptional researcher／Astra-xhigh | 仍需 quality-first 與分類條件；列出比較問題、證據衝突及研究停止條件。 |
+| Worker／balanced 用 GPT-6.1 Sol medium、senior 用 GPT-6.1 Sol high、advanced 用 GPT-6.3 Astra high | 依分類選角色；指定檔案 ownership、可自行決定的局部細節、行為驗收與必要測試。 |
+| Routine reviewer／GPT-6.2 Sol-high | 唯讀 everyday review；不得用於 deep/security review 或自行修正。 |
+| Deep/security reviewer／GPT-6.3 Astra xhigh | 唯讀、反例與風險邊界、severity／檔案證據、漏測與限制；不得自行修正或合併。 |
+| Exceptional researcher／GPT-6.3 Astra xhigh | 仍需 quality-first 與分類條件；列出比較問題、證據衝突及研究停止條件。 |
 | Delivery owner／日常 6.1 Sol-medium；困難工作可選 Astra-high | 拆解、必要委派、結果整合與整體完成；對已授權階段持續推進。 |
 | 已合格的 Astra candidates | 仍沿用對應角色責任；xhigh、runtime、scope 與 digest 需各自符合資格，舊 medium/high 資格及主代理設定不能代替。 |
 
@@ -176,7 +176,7 @@ CLI acceptance 結果及保留的失敗見 [verification record](loops/issue-292
 
 ## Issue #308 採用與後續觀察
 
-四個 Sol roles 已在 source 改為 6.1，原 effort 保留；Issue #292 的紀錄仍只代表
+當時四個 Sol roles 改為 6.1，原 effort 保留；Issue #292 的紀錄仍只代表
 當時 6 Sol 的有限案例，不能資格化新模型。本次依使用者指示不做節省率或
 真實模型配對；保留配置、路由、隔離安裝與獨立審查。
 先以部署後真實工作建立路由／品質基準，再一次調低一類工作的 effort；見
