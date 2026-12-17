@@ -31,6 +31,18 @@ and [model controls](https://learn.chatgpt.com/docs/models).
 
 ## Adoption
 
+跨模組協調可先試 `gpt-6.3-astra` 的 `medium`，再依同一工作包的漏報、
+返工與用量比較較高深度。主代理仍可沿用原本合適的配置。
+[配對初篩](plans/issue-442-astra-adaptation.md) 未證明任何設定較快或較準。
+
+#442 將三個 `loop_v2a_astra_*` 候選設定為 `gpt-6.3-astra`／`xhigh`。
+原有九個基準角色維持不變，含 `gpt-6-astra` 的 deep、security 和 exceptional。
+舊候選的資格摘要不匹配時，依既有規則回退。不要改寫舊紀錄來啟用新候選。
+歷史證據另行保存。現行資格檔每個角色只允許一筆紀錄，停用的紀錄也計入。
+同名重複會使整份資格檔遭拒。依正式程序核發新資格後才替換對應紀錄。
+升級前先核對目的端已安裝內容、模型和深度支援、角色與範圍相符的審查證據。
+本機另有啟用角色映射時，先按[映射規則](guides/local-model-mapping.md)核對。
+
 The [recommended filesystem installation](../README.md#filesystem-installer)
 for daily work, `--native`, leaves model and reasoning settings unchanged.
 It does not install the optional `codex-agent-profiles` group. Existing profiles

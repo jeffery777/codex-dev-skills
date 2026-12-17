@@ -65,6 +65,12 @@ A finding or a retrospective does not authorize adding a requirement. Preserve
 existing finding dispositions and blockers; this assessment cannot close them
 or replace verification, independent review or delivery gates.
 
+For a workaround tied to a model or tool, apply the knowledge policy's
+“Rechecking model-specific advice” section. Identify what changed, the evidence
+for continued need and a condition for retirement. If the workaround is already
+binding, propose a controlled comparison to its owner. Do not disable it or
+run a trial during this retrospective.
+
 ## Proposed Destination
 
 Choose the narrowest primary owner and explain why. Split mixed proposals;

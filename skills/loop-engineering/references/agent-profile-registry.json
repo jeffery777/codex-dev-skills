@@ -122,7 +122,7 @@
     {
       "name": "loop_v2a_astra_advanced_worker",
       "file": "loop_v2a_astra_advanced_worker.toml",
-      "profile_sha256": "5c1d2f065ca7e2ef623e32630f56d22be9519ae6384db7981c3c75b0b677b951",
+      "profile_sha256": "126dcd5f9cde073034df91bdb2cad0e04ca2d2b02071182afe9fa1bead3be340",
       "capability_class": "balanced-worker",
       "capability_tier": "advanced",
       "tier_rank": 4,
@@ -130,14 +130,14 @@
       "sandbox_expectation": "workspace-write",
       "allowed_workflow_scope": ["read", "search", "bounded-edit", "focused-verify", "report-receipt"],
       "output_contract": ["assigned_scope", "changed_files", "commands_run", "skipped_checks", "risks", "open_questions"],
-      "runtime_mapping": {"model": "gpt-6-astra", "reasoning_effort": "xhigh", "availability": "runtime-dependent", "last_verified": "2026-09-11", "replaceable": true},
+      "runtime_mapping": {"model": "gpt-6.3-astra", "reasoning_effort": "xhigh", "availability": "runtime-dependent", "last_verified": "2026-12-17", "replaceable": true},
       "fallback": {"same_capability_first": true, "allow_parent_default": true, "allow_sequential": true, "human_gate_if_unresolved": false},
       "candidate_for": "loop_v2a_advanced_worker"
     },
     {
       "name": "loop_v2a_astra_deep_reviewer",
       "file": "loop_v2a_astra_deep_reviewer.toml",
-      "profile_sha256": "ae4abf594e7bf5f1f76ee7cadc4a1fc9fbd49b2831342aa25f00a41e12c019d0",
+      "profile_sha256": "73a3c766746ad0358c53260605f3cf39a7dc1869f16863cabd1f26ad8e7b1819",
       "capability_class": "deep-reviewer",
       "capability_tier": "deep",
       "tier_rank": 5,
@@ -145,14 +145,14 @@
       "sandbox_expectation": "read-only",
       "allowed_workflow_scope": ["read", "search", "verify", "report-findings", "report-receipt"],
       "output_contract": ["assigned_scope", "findings", "verification", "skipped_checks", "risks", "open_questions"],
-      "runtime_mapping": {"model": "gpt-6-astra", "reasoning_effort": "xhigh", "availability": "runtime-dependent", "last_verified": "2026-09-11", "replaceable": true},
+      "runtime_mapping": {"model": "gpt-6.3-astra", "reasoning_effort": "xhigh", "availability": "runtime-dependent", "last_verified": "2026-12-17", "replaceable": true},
       "fallback": {"same_capability_first": true, "allow_parent_default": true, "allow_sequential": true, "human_gate_if_unresolved": true},
       "candidate_for": "loop_v2a_deep_reviewer"
     },
     {
       "name": "loop_v2a_astra_security_reviewer",
       "file": "loop_v2a_astra_security_reviewer.toml",
-      "profile_sha256": "e8aea0bb6d950c5c5a44c8e93f0cfb3ee2492601bccecbfdd2f46b3794eb30bf",
+      "profile_sha256": "ffbb3e095fde9c754881f2a8c968d01dd4d844f459cf82b3118fbe927fa266f0",
       "capability_class": "security-reviewer",
       "capability_tier": "deep",
       "tier_rank": 5,
@@ -160,7 +160,7 @@
       "sandbox_expectation": "read-only",
       "allowed_workflow_scope": ["read", "search", "validate", "defensive-control-analysis", "report-findings", "report-receipt"],
       "output_contract": ["assigned_scope", "threats", "findings", "validation", "skipped_checks", "risks", "open_questions"],
-      "runtime_mapping": {"model": "gpt-6-astra", "reasoning_effort": "xhigh", "availability": "runtime-dependent", "last_verified": "2026-09-11", "replaceable": true},
+      "runtime_mapping": {"model": "gpt-6.3-astra", "reasoning_effort": "xhigh", "availability": "runtime-dependent", "last_verified": "2026-12-17", "replaceable": true},
       "fallback": {"same_capability_first": true, "allow_parent_default": true, "allow_sequential": true, "human_gate_if_unresolved": true},
       "candidate_for": "loop_v2a_security_reviewer"
     },

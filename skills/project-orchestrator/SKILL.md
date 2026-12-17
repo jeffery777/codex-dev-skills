@@ -58,6 +58,12 @@ prompts, task briefs, continuation prompts, or a sequential execution path.
 
 ## Routing Rules
 
+Before delegating, choose the child model and effort for the actual workload.
+Apply “Native subagent effort and Persistent mode” in
+`../../policies/model-selection-policy.md` (filesystem installs use
+`${CODEX_TEMPLATES_DIR:-$HOME/.codex/templates}/orchestration/policies/model-selection-policy.md`).
+Use a bounded experiment budget and observable stop conditions for Persistent.
+
 - At task start and scope/design changes, assess impact and unknowns under the
   engineering policy's Risk, Review Timing And Evidence Lifecycle. Unknown is
   not low. Route high-risk design to independent deep design/security analysis

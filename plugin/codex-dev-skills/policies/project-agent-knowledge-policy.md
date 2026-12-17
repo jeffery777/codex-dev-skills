@@ -8,6 +8,21 @@ Keep only verified, reusable, non-sensitive lessons that will help future work i
 
 Do not record credentials, private keys, local-only paths, local app state, runtime caches, temporary incidents, speculative root causes or one-off debugging noise as durable knowledge.
 
+## Rechecking model-specific advice
+
+When a lesson compensates for model behavior, separate the failure to prevent
+from the tactic used to prevent it. In the existing advice, identify the affected
+model, effort and runtime when known, a representative failing case, and what
+would justify narrowing or retiring the tactic. Mark missing evidence explicitly.
+
+When revisiting that advice after a model, tool or prompt change, compare the
+same task with and without the optional tactic under the same acceptance criteria.
+Include a correct control and look for regressions, missed findings and extra work.
+With insufficient evidence, retain the current rule and describe the gap.
+Recommend retention, revision or retirement only to the owner. Never suspend a
+binding rule for a trial. Authorization, destructive-action safeguards, quality
+requirements, independent review and security checks apply to every model.
+
 ## Codex Lesson Candidates
 
 This section applies only to Codex delivery and review reports, including bounded

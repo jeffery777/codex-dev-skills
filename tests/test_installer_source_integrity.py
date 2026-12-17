@@ -771,11 +771,39 @@ exec "''' + real + '''" "$@"
 
     def test_planning_mapping_and_same_version_roundtrip(self):
         revision = "5d838d228a4eb0074171876a7850e31c905b40dd"
+        self.assert_same_version_roundtrip(revision, 35)
+
+    def test_astra_mapping_and_same_version_roundtrip(self):
+        self.assert_same_version_roundtrip("ca9d3944000e62b4ac1a72ee07cee9e8df614ed0", 36)
+
+    def test_astra_opt_in_profiles_upgrade_and_restore_exact_tree(self):
+        old, new = REGISTRY["catalogs"][35:37]
+        groups = ["shared-review-gates", "codex-delivery-workflow", "codex-agent-profiles"]
+        self.seed(old["version"], groups=groups, snapshot_revision=old["reviewed_revision"])
+        old_source = self.case / f"source-{old['reviewed_revision']}"
+        installed = Path(self.roots["agent_profiles"])
+        original = {p.name: p.read_bytes() for p in installed.glob("*.toml")}
+        self.assertEqual(12, len(original))
+        for source, entry in ((self.fixed_source(new["reviewed_revision"]), new), (old_source, old)):
+            with self.subTest(revision=entry["reviewed_revision"]):
+                result = self.run_installer("update", "codex-agent-profiles", "--source", source)
+                self.assertEqual(0, result.returncode, result.stderr)
+                receipt = inventory.read_receipt(self.receipt, REGISTRY["catalogs"], self.roots)
+                self.assertEqual(entry["catalog_sha256"], receipt["source"]["catalog_sha256"])
+                inventory.check_payload(receipt["artifacts"], self.roots)
+                expected = {p.name: p.read_bytes() for p in (source / "agent-profiles").glob("*.toml")}
+                self.assertEqual(expected, {p.name: p.read_bytes() for p in installed.glob("*.toml")})
+                changed = {name for name in original if original[name] != expected[name]}
+                candidates = {name for name in original if name.startswith("loop_v2a_astra_")}
+                self.assertEqual(3, len(candidates))
+                self.assertEqual(candidates if entry is new else set(), changed)
+
+    def assert_same_version_roundtrip(self, revision, prior_count):
         prior = json.loads(subprocess.check_output(
             ["git", "-C", str(ROOT), "show", f"{revision}:installer/source-catalogs.json"]))
-        self.assertEqual(35, len(prior["catalogs"]))
-        self.assertEqual(prior["catalogs"], REGISTRY["catalogs"][:35])
-        old, new = REGISTRY["catalogs"][34:36]
+        self.assertEqual(prior_count, len(prior["catalogs"]))
+        self.assertEqual(prior["catalogs"], REGISTRY["catalogs"][:prior_count])
+        old, new = REGISTRY["catalogs"][prior_count - 1:prior_count + 1]
         self.assertEqual(revision, new["reviewed_revision"])
         self.assertEqual(old["version"], new["version"])
         self.assertEqual(old["core"], new["core"])

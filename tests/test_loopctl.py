@@ -3616,8 +3616,8 @@ class CliTests(unittest.TestCase):
             digest = hashlib.sha256((ROOT / "agent-profiles" / (candidate + ".toml")).read_bytes()).hexdigest()
             facts = {
                 "custom_agent_surface": "available", "parent_sandbox_mode": "workspace-write",
-                "available_models": ["gpt-6.1-sol", "gpt-6-astra"],
-                "reasoning_efforts": {"gpt-6.1-sol": ["medium"], "gpt-6-astra": ["xhigh"]},
+                "available_models": ["gpt-6.1-sol", "gpt-6.3-astra"],
+                "reasoning_efforts": {"gpt-6.1-sol": ["medium"], "gpt-6.3-astra": ["xhigh"]},
                 "model_surface": {"runtime": "desktop", "source": "synthetic fixture", "observed_on": "2026-09-05"},
                 "enabled_candidates": {candidate: {"profile_sha256": digest, "quality_evidence": "synthetic-fixture-not-model-measurement"}},
             }
@@ -3702,6 +3702,19 @@ class CliTests(unittest.TestCase):
                 self.assertEqual(0, code, output.getvalue())
                 self.assertEqual(candidate, json.loads(output.getvalue())["route_receipt"]["runtime_mapping"])
 
+            # An exact old digest or an old-only model surface cannot select 6.3.
+            stale = copy.deepcopy(facts)
+            stale["enabled_candidates"][candidate]["profile_sha256"] = (
+                "5c1d2f065ca7e2ef623e32630f56d22be9519ae6384db7981c3c75b0b677b951"
+            )
+            legacy = copy.deepcopy(facts)
+            legacy["available_models"] = ["gpt-6.1-sol", "gpt-6-astra"]
+            legacy["reasoning_efforts"] = {"gpt-6.1-sol": ["medium"], "gpt-6-astra": ["xhigh"]}
+            for incompatible in (stale, legacy):
+                code, result = run(incompatible)
+                self.assertEqual(0, code, result)
+                self.assertEqual(baseline, result["route_receipt"]["runtime_mapping"])
+
             for mutation in ("disabled", "unavailable", "unsupported", "unknown", "unqualified"):
                 with self.subTest(mutation=mutation):
                     f = copy.deepcopy(facts)
@@ -3710,7 +3723,7 @@ class CliTests(unittest.TestCase):
                     elif mutation == "unavailable":
                         f["available_models"] = ["gpt-6.1-sol"]
                     elif mutation == "unsupported":
-                        f["reasoning_efforts"]["gpt-6-astra"] = ["low"]
+                        f["reasoning_efforts"]["gpt-6.3-astra"] = ["low"]
                     elif mutation == "unknown":
                         f.pop("reasoning_efforts")
                         f["parent_default"] = {"available": True, "capability_classes": ["balanced-worker"], "capability_tiers": {"balanced-worker": ["advanced"]}}
@@ -3733,7 +3746,7 @@ class CliTests(unittest.TestCase):
             # Even if Astra is available, missing opt-in cannot make it a baseline fallback.
             f = copy.deepcopy(facts)
             f.pop("enabled_candidates")
-            f["available_models"] = ["gpt-6-astra"]
+            f["available_models"] = ["gpt-6.3-astra"]
             self.assertEqual(2, run(f)[0])
             for missing in ("capability_classes", "capability_tiers", "available"):
                 for mode in ("parent_default", "sequential"):

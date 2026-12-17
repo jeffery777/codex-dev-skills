@@ -18,6 +18,20 @@ def sections(text: str) -> dict[str, str]:
 class PolicyLoadingTests(unittest.TestCase):
     """Static source/trigger evidence only; no assertion about model behavior."""
 
+    def test_native_persistent_selection_has_limits_and_fallback(self) -> None:
+        for root in (ROOT, ROOT / 'plugin/codex-dev-skills'):
+            policy = (root / 'policies/model-selection-policy.md').read_text()
+            heading = 'Native subagent effort and Persistent mode'
+            section = policy.split('### ' + heading, 1)[1].split('\n### ', 1)[0]
+            for marker in ('fixed effort', 'time or usage limit', 'Missing access',
+                           'Never override fixed profiles', 'qualified fixed alternative',
+                           'stop the dependent step', 'lack of new evidence'):
+                self.assertIn(marker, section)
+            entry = (root / 'skills/project-orchestrator/SKILL.md').read_text()
+            self.assertIn(heading, entry)
+            shared = (root / 'policies/reusable-workflow-contract.md').read_text()
+            self.assertIn('model-selection-policy.md#main-agent-and-escalation', shared)
+
     def test_legacy_detail_headings_keep_fixed_core_and_codex_overlays_discoverable(self) -> None:
         detail = sections((ROOT / 'policies/reusable-workflow-details.md').read_text())
         self.assertEqual(set(BASELINE['section_body_sha256']), set(detail))
