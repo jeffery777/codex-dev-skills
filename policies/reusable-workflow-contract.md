@@ -51,6 +51,10 @@ reading and subsequent actions.
 
 ## Contextual Prompt Composition
 
+派工前由主代理依 [模型選擇政策](model-selection-policy.md#main-agent-and-escalation)
+評估子代理工作、所需能力、可用時間與驗證方法，自行選擇合格的模型與推理設定。
+原生介面支援時也評估 Persistent。固定角色及必要資格仍適用。
+
 共用委派與驗證見 Core wf-delegation／wf-verification。依當前 Codex
 model-selection／qualification／context-continuity 與適用技能處理實際設定；
 完整 brief、ownership 與主代理整合責任見下方觸發。摘要與舊 receipt 不覆蓋來源。

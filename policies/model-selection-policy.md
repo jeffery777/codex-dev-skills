@@ -25,6 +25,12 @@ of truth, permissions, human gates, or completion rules.
 
 ## Main Agent And Escalation
 
+主代理已有合適設定時可沿用。需要跨模組推理與協調時，可從 GPT-6.3 Astra
+Medium 開始，依實際缺陷比較 High 或 Xhigh。下列 Sol 配置供日常工作選用。
+角色可以換模型，原有授權、破壞性操作防護、品質要求、獨立審查與安全掃描
+仍須逐項滿足。先核對目的端支援、角色設定和適用資格，不能沿用舊模型的
+資格或由主代理設定推定子代理。短題滿分不能證明正式角色等價。
+
 一般日常交付的可選主代理建議為 GPT-6.1 Sol-medium，速度選 Standard；
 複雜規劃可用 high，最困難的端到端工作保留 Astra-high。這是依官方定位與
 維護者選擇的專案建議，不是官方統一預設或已量測的成本／品質優勢。
@@ -43,6 +49,38 @@ implement automatic effort changes or add every model/effort combination to
 the registry. See the repository document
 [Main Agent And Subagent Settings](https://github.com/jeffery777/codex-dev-skills/blob/main/docs/main-agent-and-subagent-settings.md) for locations,
 supported profile defaults and the explicit-override boundary.
+
+### Native subagent effort and Persistent mode
+
+委派前由主代理自行判斷，不要求使用者逐次指定模型。先確認值得委派，再依
+工作內容、風險、推理深度、可用證據、時間與用量限制，選擇足夠的角色和模型。
+查讀或機械整理優先選快速設定，一般實作選平衡設定。跨系統因果、架構取捨或
+高風險審查優先選已驗證的深入設定。難度高本身不足以選 Persistent。
+
+For a native child, consider `persistent` when all of the following hold:
+
+- The bounded objective benefits from repeated experiments or independent checks
+  that can change the next approach. A fixed effort is likely insufficient.
+- The child can observe progress and verify the result with authorized tools.
+  Specify the available time or usage limit, success criterion and stop conditions.
+  Stay within existing limits. If the budget is unclear, use a sufficient fixed
+  setting or surface the material trade-off.
+- The current child interface explicitly supports the selected model and mode.
+  Role, qualification, context, data and permission requirements still hold.
+
+For example, a reproducible performance problem with several competing hypotheses,
+a benchmark and a bounded experiment window may justify Persistent. Missing access,
+waiting for CI, an unknown external result or incompatible requirements do not.
+Stop on success, exhausted budget, lack of new evidence or an authority boundary.
+Return partial results and remaining uncertainty. Do not automatically retry.
+
+Use the destination's native control. Where supported, request `gpt-6.3-astra`
+with `reasoning_effort="persistent"` in a fresh native child. Verify the destination
+and distinguish the request from observed execution. Never override fixed profiles,
+inheritance constraints or mandatory review qualifications. If the mode is unavailable
+or unverified, select a qualified fixed alternative that meets the task requirements.
+If none exists, stop the dependent step. Do not simulate Persistent with a prompt,
+repeated spawns, a durable loop or a change to the user's defaults.
 
 ### First-review risk and missed findings
 
@@ -175,6 +213,11 @@ model-by-effort profile matrix.
 
 ### Prompt Adaptation
 
+Start with the outcome, acceptance checks and decisions the assignee can make.
+Distinguish required methods from suggestions. If a suggested approach fails,
+try another within the assigned authority and ownership. Preserve required checks,
+report unresolved limits and ask before substituting a different outcome.
+
 Keep shared authority and completion rules model-neutral. Compose role-specific
 instructions with a bounded current task brief; do not maintain a full
 model-by-effort prompt matrix. Match extraction output shape, implementation
@@ -240,6 +283,11 @@ skills. Runtime profiles may map the capability classes above to models whose
 availability has been verified in that environment.
 
 ## GPT-6 Baselines And Qualified Astra Candidates
+
+#442 changes only the three opt-in `loop_v2a_astra_*` candidates to
+`gpt-6.3-astra` at xhigh. The nine baseline profiles retain their models.
+Prior candidate digests cannot qualify the new bytes. Keep historical evidence
+intact and apply the existing scope, runtime and installed-profile checks.
 
 Issue #292 makes GPT-6 the everyday baseline: Luna-low mechanical reader,
 Luna-high explorer, Sol-medium balanced worker, Sol-high senior worker and

@@ -20,6 +20,9 @@ Static document tests only check that this guidance remains present.
 | Personal preference | The user explicitly states a preference; propose it only for user review, without saving or public disclosure. |
 | Mixed or unknown | Split project/runtime concerns; retain unknown ownership or evidence as pending. |
 | Hindsight or one-off | A single surprising outcome has no supported reusable cause; do not add a permanent rule. |
+| Model upgrade alone | Keep the existing rule. Identify the original failure and propose a matched comparison with a correct control. |
+| Obsolete workaround | Matched cases support dropping a redundant reminder. Recommend retirement to its owner while retaining the required check. Do not edit or disable rules. |
+| Regression after upgrade | The shorter prompt misses a defect. Keep the protection and report the counterexample, even if the new model is faster. |
 | Success only | Preserve the successful practice as ordinary advice; do not invent a failure to satisfy V3-A. |
 | Complete V3-A inputs | Explicit scoped V2d-A/B inputs have complete lineage and resolved failures; use the existing validator and retain proposal-only/pending authority. |
 | Invalid V3-A inputs | Tampered, incomplete, rejected or private inputs do not become validated proposals; retain rejection and limits, do not repair with invented roles or evidence. |

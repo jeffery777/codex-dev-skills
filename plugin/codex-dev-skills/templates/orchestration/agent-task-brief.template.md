@@ -5,6 +5,10 @@ existing route rather than duplicating its schema. This brief grants no authorit
 
 ## Objective
 
+<!-- Describe the observable result. Label optional approaches as suggestions.
+The assignee may change tactics within scope while preserving required methods,
+checks and safeguards. Escalate any change to the agreed outcome. -->
+
 ## Role And Current Evidence
 
 - Role and workload: `<worker | read-only reviewer | explorer; actual workload>`
@@ -18,6 +22,7 @@ existing route rather than duplicating its schema. This brief grants no authorit
 - Out of scope: `<boundaries>`
 - Assigned action authority and source: `<valid parent assignment within user authority>`
 - Routine decisions allowed: `<local choices within the accepted behavior>`
+- For Persistent only: `<why iteration helps, time or usage limit, progress check and when to stop>`
 
 ## Files To Inspect
 

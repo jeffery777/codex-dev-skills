@@ -38,6 +38,18 @@ class DevRetroContractTests(unittest.TestCase):
         self.assertLess(self.text.index("## Existing Rules First"),
                         self.text.index("## Proposed Destination"))
 
+    def test_model_change_reassessment_preserves_required_checks(self):
+        policy = (ROOT / "policies/project-agent-knowledge-policy.md").read_text()
+        cases = (SKILL / "references/acceptance-cases.md").read_text()
+        heading = "Rechecking model-specific advice"
+        self.assertIn(heading, self.text)
+        section = policy.split("## " + heading, 1)[1].split("\n## ", 1)[0]
+        for marker in ("with and without", "correct control", "insufficient evidence",
+                       "Never suspend", "independent review and security checks"):
+            self.assertIn(marker, section)
+        for case in ("Model upgrade alone", "Obsolete workaround", "Regression after upgrade"):
+            self.assertIn("| " + case + " |", cases)
+
     def test_destinations_and_no_personal_or_core_writes(self):
         for marker in ("**Project:**", "**Codex skills:**", "**Shared Core:**",
                        "**Personal instructions:**", "Split mixed proposals",

@@ -95,9 +95,9 @@ class AgentProfileValidationTests(unittest.TestCase):
         }
         self.assertEqual(
             {
-                "loop_v2a_astra_advanced_worker": ("loop_v2a_advanced_worker", "gpt-6-astra", "xhigh"),
-                "loop_v2a_astra_deep_reviewer": ("loop_v2a_deep_reviewer", "gpt-6-astra", "xhigh"),
-                "loop_v2a_astra_security_reviewer": ("loop_v2a_security_reviewer", "gpt-6-astra", "xhigh"),
+                "loop_v2a_astra_advanced_worker": ("loop_v2a_advanced_worker", "gpt-6.3-astra", "xhigh"),
+                "loop_v2a_astra_deep_reviewer": ("loop_v2a_deep_reviewer", "gpt-6.3-astra", "xhigh"),
+                "loop_v2a_astra_security_reviewer": ("loop_v2a_security_reviewer", "gpt-6.3-astra", "xhigh"),
             },
             candidates,
         )
@@ -114,14 +114,32 @@ class AgentProfileValidationTests(unittest.TestCase):
             ),
         )
 
+    def test_previous_astra_candidate_digests_cannot_enable_new_models(self) -> None:
+        _, entries = VALIDATOR.validate(PROFILE_DIR, REGISTRY)
+        old = {
+            "loop_v2a_astra_advanced_worker": "5c1d2f065ca7e2ef623e32630f56d22be9519ae6384db7981c3c75b0b677b951",
+            "loop_v2a_astra_deep_reviewer": "ae4abf594e7bf5f1f76ee7cadc4a1fc9fbd49b2831342aa25f00a41e12c019d0",
+            "loop_v2a_astra_security_reviewer": "e8aea0bb6d950c5c5a44c8e93f0cfb3ee2492601bccecbfdd2f46b3794eb30bf",
+        }
+        for name, digest in old.items():
+            with self.subTest(role=name):
+                evidence = {"profile_sha256": digest, "quality_evidence": "synthetic"}
+                facts = {
+                    "model_surface": {"runtime": "desktop", "source": "fixture", "observed_on": "2026-12-17"},
+                    "enabled_candidates": {name: evidence},
+                }
+                self.assertFalse(VALIDATOR.candidate_enabled(entries[name], facts))
+                evidence["profile_sha256"] = entries[name]["profile_sha256"]
+                self.assertTrue(VALIDATOR.candidate_enabled(entries[name], facts))
+
     def test_astra_profile_bytes_remain_frozen(self) -> None:
         expected = {
             "loop_v2a_deep_reviewer.toml": "59e0b5f013fc5e05331c0ae022a97bda7a6f245cd1e69e6f48affbcaabecc6c1",
             "loop_v2a_exceptional_researcher.toml": "5cae673a335105f261177384e9fea423d2f7a5a6af6409895b963add476b4078",
             "loop_v2a_security_reviewer.toml": "6df48c493a8d67e5dbdc152978e2fc6b886e5b7649e7534c9ad1b79dffe599f9",
-            "loop_v2a_astra_advanced_worker.toml": "5c1d2f065ca7e2ef623e32630f56d22be9519ae6384db7981c3c75b0b677b951",
-            "loop_v2a_astra_deep_reviewer.toml": "ae4abf594e7bf5f1f76ee7cadc4a1fc9fbd49b2831342aa25f00a41e12c019d0",
-            "loop_v2a_astra_security_reviewer.toml": "e8aea0bb6d950c5c5a44c8e93f0cfb3ee2492601bccecbfdd2f46b3794eb30bf",
+            "loop_v2a_astra_advanced_worker.toml": "126dcd5f9cde073034df91bdb2cad0e04ca2d2b02071182afe9fa1bead3be340",
+            "loop_v2a_astra_deep_reviewer.toml": "73a3c766746ad0358c53260605f3cf39a7dc1869f16863cabd1f26ad8e7b1819",
+            "loop_v2a_astra_security_reviewer.toml": "ffbb3e095fde9c754881f2a8c968d01dd4d844f459cf82b3118fbe927fa266f0",
         }
         self.assertEqual(
             expected,
@@ -147,15 +165,16 @@ class AgentProfileValidationTests(unittest.TestCase):
             "loop_v2a_deep_reviewer": {"model": "gpt-5.6-sol", "model_reasoning_effort": "high"},
             "loop_v2a_security_reviewer": {"model": "gpt-5.6-sol", "model_reasoning_effort": "high"},
             "loop_v2a_exceptional_researcher": {"model": "gpt-5.6-sol"},
-            "loop_v2a_astra_advanced_worker": {"model_reasoning_effort": "medium"},
-            "loop_v2a_astra_deep_reviewer": {"model_reasoning_effort": "high"},
-            "loop_v2a_astra_security_reviewer": {"model_reasoning_effort": "high"},
+            "loop_v2a_astra_advanced_worker": {"model": "gpt-6-astra", "model_reasoning_effort": "medium"},
+            "loop_v2a_astra_deep_reviewer": {"model": "gpt-6-astra", "model_reasoning_effort": "high"},
+            "loop_v2a_astra_security_reviewer": {"model": "gpt-6-astra", "model_reasoning_effort": "high"},
         }
         for name, former in previous.items():
             with self.subTest(role=name):
                 path = PROFILE_DIR / f"{name}.toml"
                 profile = VALIDATOR.load_profile(path)
-                self.assertEqual("gpt-6-astra", profile["model"])
+                expected_model = "gpt-6.3-astra" if name.startswith("loop_v2a_astra_") else "gpt-6-astra"
+                self.assertEqual(expected_model, profile["model"])
                 self.assertEqual("xhigh", profile["model_reasoning_effort"])
                 text = path.read_text()
                 for key, value in former.items():
