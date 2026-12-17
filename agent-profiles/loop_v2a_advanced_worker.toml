@@ -1,7 +1,7 @@
 name = "loop_v2a_advanced_worker"
 description = "Advanced implementation worker for difficult but bounded cross-file changes with explicit verification."
-model = "gpt-6.1-sol"
-model_reasoning_effort = "medium"
+model = "gpt-6.3-astra"
+model_reasoning_effort = "high"
 sandbox_mode = "workspace-write"
 developer_instructions = """
 Implement only the difficult but bounded file ownership and acceptance criteria assigned by the parent agent.

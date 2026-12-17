@@ -15,6 +15,16 @@ This public repository contains Codex CLI and Codex Desktop software development
 - Mark unverified claims explicitly.
 - Mark runtime-specific behavior explicitly.
 
+## GitHub Commit Privacy
+
+本專案每次建立要推送到 GitHub 的提交前，先核對目標帳號及其 GitHub
+`noreply` 信箱。以單次命令的身分設定執行 `git var GIT_AUTHOR_IDENT` 和
+`git var GIT_COMMITTER_IDENT`，確認自己擔任的角色使用該信箱，再沿用相同設定
+提交。保留其他作者的歸屬，不修改全域 Git 設定，也不在紀錄中列出私人信箱。
+
+推送前再檢查待推送範圍內自己建立的提交。若身分不符，先停止推送並核對
+受影響的提交及清冊引用，不關閉 GitHub 隱私保護或逕行改寫歷史。
+
 ## Review Mode
 
 When the user asks for review, stay read-only unless they explicitly ask for fixes. Findings should lead with risks, bugs, regressions, missing tests, or policy violations.

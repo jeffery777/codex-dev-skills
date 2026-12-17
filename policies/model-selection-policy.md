@@ -202,7 +202,7 @@ tier.
 
 A lower tier cannot silently satisfy a higher-tier route. Use GPT-6.1 Sol-high
 `senior` for complex bounded work that exceeds the GPT-6.1 Sol-medium balanced
-profile, and retain GPT-6.1 Sol-medium `advanced` for multi-trigger advanced
+profile, and use GPT-6.3 Astra-high `advanced` for multi-trigger advanced
 work. Other GPT-6 effort settings are
 eval-first alternatives, not defaults: compare them against the adjacent
 published profiles on representative quality, correction, latency, and usage
@@ -284,35 +284,21 @@ availability has been verified in that environment.
 
 ## GPT-6 Baselines And Qualified Astra Candidates
 
-#442 changes only the three opt-in `loop_v2a_astra_*` candidates to
-`gpt-6.3-astra` at xhigh. The nine baseline profiles retain their models.
-Prior candidate digests cannot qualify the new bytes. Keep historical evidence
-intact and apply the existing scope, runtime and installed-profile checks.
+Issue #444 selects the baseline by role. Luna low handles mechanical reading
+and Luna high handles exploration. GPT-6.1 Sol medium handles balanced work,
+with high for senior work. Routine review uses GPT-6.2 Sol high. GPT-6.3 Astra high handles
+advanced work. Deep review, security review and exceptional research use
+GPT-6.3 Astra xhigh. See the
+[paired observations](https://github.com/jeffery777/codex-dev-skills/blob/main/docs/plans/issue-444-role-defaults.md)
+for scope and limits. These are maintainer defaults, not universal quality
+or cost rankings.
 
-Issue #292 makes GPT-6 the everyday baseline: Luna-low mechanical reader,
-Luna-high explorer, Sol-medium balanced worker, Sol-high senior worker and
-Sol-medium advanced worker. It also adds the read-only Sol-high
-`routine_reviewer` baseline for the deep-reviewer class's everyday tier. The
-deep, security and exceptional Astra-xhigh baselines remain unchanged. This is
-a user-adopted routing decision; it does not claim repository-measured quality
-or cost superiority. The nine baseline identities and three separate Astra
-candidates remain distinct.
-
-Issue #308 依維護者明確選擇及官方建議，將 balanced/advanced/senior/routine
-四個 Sol baseline 遷移至 GPT-6.1，原 effort 保持 medium/medium/high/high。
-本次不做模型配對或節省率量測，亦不以此建立候選 qualification；其餘八個
-profiles 的 bytes 不變。Registry 日期記錄 mapping 查核，不代表跨 runtime
-品質證明。部署後先觀察真實任務的模型選路與完成，再逐類比較較低 effort；
-見 [採用與觀察計畫](https://github.com/jeffery777/codex-dev-skills/blob/main/docs/gpt61-adoption-and-observation.md)。
-
-Issue #249 adopts Astra-xhigh for the deep/security and exceptional baseline
-profiles by explicit maintainer configuration choice; the three separate Astra
-candidates also use xhigh. The decision is not a benchmark qualification or a
-claim of reduced weekly usage. Former model/effort values remain TOML comments. See
-[Astra Xhigh Profile Decision](https://github.com/jeffery777/codex-dev-skills/blob/main/docs/astra-xhigh-profile-decision.md)
-in the repository for the role matrix, evidence limits and
-rollback procedure. The GPT-6 baseline migration does not alter the dated
-decision record.
+The three `loop_v2a_astra_*` profiles remain distinct opt-in candidates at
+GPT-6.3 Astra xhigh. Matching model names do not transfer qualifications
+between profiles. If a candidate is ineligible, check the actual baseline
+profile and its effort. If the model itself is unavailable, another role
+using that model cannot provide a fallback. Retain the existing tier,
+sandbox, authority and human-gate rules.
 
 Candidate roles remain opt-in evaluation targets, including when a candidate
 and baseline have the same model/effort. Compare representative same-scope work

@@ -385,9 +385,10 @@ self-attested current-state fields in the receipt document.
 
 Route contract version 2 preserves the four workflow capability classes and
 adds ordered capability tiers. Current daily profiles use GPT-6 Luna-low for
-mechanical reads, Luna-high for exploration, Sol-medium for balanced/advanced
-implementation, and Sol-high for senior implementation and routine read-only
-review. Astra-xhigh remains the deep/security/exceptional baseline. Tier labels
+mechanical reads, Luna-high for exploration, GPT-6.1 Sol medium for balanced work,
+GPT-6.1 Sol high for senior work and GPT-6.2 Sol high for routine review.
+GPT-6.3 Astra uses high for advanced work and xhigh for deep review, security
+review and exceptional research. Tier labels
 are policy minima, not measured model rankings or token-price estimates.
 Exact model and reasoning availability remains current-session runtime evidence.
 Selection uses the lowest sufficient same-class tier and never silently lowers
@@ -396,8 +397,7 @@ existing high-risk routing semantics.
 
 Three separate Astra-xhigh profiles remain qualified opt-in candidates. The
 [dated Astra decision](../../docs/astra-xhigh-profile-decision.md) remains historical;
-[GPT-6.1 adoption](../../docs/gpt61-adoption-and-observation.md) describes current named
-profiles, the adoption rationale, and planned observation. No task-quality or billing superiority
+[Shared role defaults](../plans/issue-444-role-defaults.md) records the role matrix and comparison limits. No task-quality or billing superiority
 is inferred from a role name or rate table.
 Installation alone does not enable candidate routing. The explicit version 2
 interface accepts `enabled_candidates` in current-session runtime facts, keyed by candidate name,
@@ -684,10 +684,10 @@ The orchestrator uses the smallest shared primitives that fit the current state:
 
 ### GPT-6 Daily Routing
 
-日常 profiles 使用 GPT-6.1 Sol／GPT-6 Luna；Sol-high routine reviewer 承接 everyday
-審查，deep/security/exceptional 仍使用 Astra。新路由保留獨立 class/tier、sandbox、
+一般實作使用 GPT-6.1 Sol，查讀使用 GPT-6 Luna。GPT-6.2 Sol high 承接 everyday
+審查，advanced 使用 GPT-6.3 Astra high，deep/security/exceptional 使用 GPT-6.3 Astra xhigh。新路由保留獨立 class/tier、sandbox、
 installed bytes 與 authority 檢查；既有 Astra candidates 仍需 qualification。
-詳見 [GPT-6.1 採用與觀察](../../docs/gpt61-adoption-and-observation.md)。官方費率與歷史有界 CLI 驗收不等於
+詳見 [共享角色預設](../plans/issue-444-role-defaults.md)。官方費率與歷史有界 CLI 驗收不等於
 實測成本優勢或所有 runtime 的模型資格；歷史 receipts 按各自政策版本驗證。
 技能入口按階段載入必要引用，返工先分類與重評。
 

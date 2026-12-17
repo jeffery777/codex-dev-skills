@@ -3281,7 +3281,7 @@ class CliTests(unittest.TestCase):
             path = root / "route-v2.json"
             facts = root / "facts-v2.json"
             path.write_text(json.dumps(document), encoding="utf-8")
-            write_route_facts(facts, "workspace-write", {"gpt-6.1-sol": ["medium"]})
+            write_route_facts(facts, "workspace-write", {"gpt-6.3-astra": ["high"]})
             output = StringIO()
             with redirect_stdout(output):
                 self.assertEqual(
@@ -3319,7 +3319,7 @@ class CliTests(unittest.TestCase):
             path, facts = root / "route.json", root / "facts.json"
             path.write_text(json.dumps(document), encoding="utf-8")
             write_route_facts(facts, "read-only", {
-                "gpt-6.1-sol": ["high"], "gpt-6-astra": ["xhigh"],
+                "gpt-6.2-sol": ["high"], "gpt-6.3-astra": ["xhigh"],
             })
             output = StringIO()
             with redirect_stdout(output):
@@ -3352,7 +3352,7 @@ class CliTests(unittest.TestCase):
                 payload["profile_preflight"]["role"] = "loop_v2a_routine_reviewer"
                 path, facts = root / "route.json", root / "facts.json"
                 path.write_text(json.dumps(document), encoding="utf-8")
-                write_route_facts(facts, "read-only", {"gpt-6.1-sol": ["high"]})
+                write_route_facts(facts, "read-only", {"gpt-6.2-sol": ["high"]})
                 output = StringIO()
                 with redirect_stdout(output):
                     code = loopctl.main([
@@ -3475,9 +3475,9 @@ class CliTests(unittest.TestCase):
             facts.write_text(json.dumps({
                 "custom_agent_surface": "available",
                 "parent_sandbox_mode": "read-only",
-                "available_models": ["gpt-6.1-sol", "gpt-6-astra"],
+                "available_models": ["gpt-6.2-sol", "gpt-6.3-astra"],
                 "reasoning_efforts": {
-                    "gpt-6.1-sol": ["high"], "gpt-6-astra": ["xhigh"],
+                    "gpt-6.2-sol": ["high"], "gpt-6.3-astra": ["xhigh"],
                 },
                 "enabled_candidates": {},
                 "parent_default": {"available": False},
@@ -3549,7 +3549,7 @@ class CliTests(unittest.TestCase):
                 "code_context_volume": "large", "write_blast_radius": "none",
             })
             path, facts = root / "route.json", root / "facts.json"
-            write_route_facts(facts, "read-only", {"gpt-6-astra": ["xhigh"]})
+            write_route_facts(facts, "read-only", {"gpt-6.3-astra": ["xhigh"]})
             for preference in (None, "balanced", "quality-first"):
                 with self.subTest(preference=preference):
                     if preference is not None:
@@ -3589,7 +3589,7 @@ class CliTests(unittest.TestCase):
             shutil.copy2(ROOT / "agent-profiles" / "loop_v2a_exceptional_researcher.toml", destination)
             payload["profile_preflight"]["destination_root"] = str(destination)
             path, facts = root / "route.json", root / "facts.json"
-            write_route_facts(facts, "read-only", {"gpt-6-astra": ["xhigh"]})
+            write_route_facts(facts, "read-only", {"gpt-6.3-astra": ["xhigh"]})
             for preference in (None, "balanced", "quality-first"):
                 with self.subTest(preference=preference):
                     if preference is not None:
@@ -3617,7 +3617,7 @@ class CliTests(unittest.TestCase):
             facts = {
                 "custom_agent_surface": "available", "parent_sandbox_mode": "workspace-write",
                 "available_models": ["gpt-6.1-sol", "gpt-6.3-astra"],
-                "reasoning_efforts": {"gpt-6.1-sol": ["medium"], "gpt-6.3-astra": ["xhigh"]},
+                "reasoning_efforts": {"gpt-6.1-sol": ["medium"], "gpt-6.3-astra": ["high", "xhigh"]},
                 "model_surface": {"runtime": "desktop", "source": "synthetic fixture", "observed_on": "2026-09-05"},
                 "enabled_candidates": {candidate: {"profile_sha256": digest, "quality_evidence": "synthetic-fixture-not-model-measurement"}},
             }
@@ -3690,7 +3690,7 @@ class CliTests(unittest.TestCase):
                     else:
                         f["parent_sandbox_mode"] = "read-only"
                     code, result = run(f, d)
-                    if mutation == "sandbox":
+                    if mutation in ("sandbox", "availability"):
                         self.assertEqual(2, code, result)
                     else:
                         self.assertEqual(0, code, result)
@@ -3702,7 +3702,7 @@ class CliTests(unittest.TestCase):
                 self.assertEqual(0, code, output.getvalue())
                 self.assertEqual(candidate, json.loads(output.getvalue())["route_receipt"]["runtime_mapping"])
 
-            # An exact old digest or an old-only model surface cannot select 6.3.
+            # Stale qualification keeps the baseline, but old models cannot serve it.
             stale = copy.deepcopy(facts)
             stale["enabled_candidates"][candidate]["profile_sha256"] = (
                 "5c1d2f065ca7e2ef623e32630f56d22be9519ae6384db7981c3c75b0b677b951"
@@ -3710,12 +3710,14 @@ class CliTests(unittest.TestCase):
             legacy = copy.deepcopy(facts)
             legacy["available_models"] = ["gpt-6.1-sol", "gpt-6-astra"]
             legacy["reasoning_efforts"] = {"gpt-6.1-sol": ["medium"], "gpt-6-astra": ["xhigh"]}
-            for incompatible in (stale, legacy):
-                code, result = run(incompatible)
-                self.assertEqual(0, code, result)
-                self.assertEqual(baseline, result["route_receipt"]["runtime_mapping"])
+            code, result = run(stale)
+            self.assertEqual(0, code, result)
+            self.assertEqual(baseline, result["route_receipt"]["runtime_mapping"])
+            code, result = run(legacy)
+            self.assertEqual(2, code, result)
+            self.assertEqual("human-gate", result["status"])
 
-            for mutation in ("disabled", "unavailable", "unsupported", "unknown", "unqualified"):
+            for mutation in ("disabled", "unavailable", "unsupported", "high-only", "unknown", "unqualified"):
                 with self.subTest(mutation=mutation):
                     f = copy.deepcopy(facts)
                     if mutation == "disabled":
@@ -3724,12 +3726,18 @@ class CliTests(unittest.TestCase):
                         f["available_models"] = ["gpt-6.1-sol"]
                     elif mutation == "unsupported":
                         f["reasoning_efforts"]["gpt-6.3-astra"] = ["low"]
+                    elif mutation == "high-only":
+                        f["reasoning_efforts"]["gpt-6.3-astra"] = ["high"]
                     elif mutation == "unknown":
                         f.pop("reasoning_efforts")
                         f["parent_default"] = {"available": True, "capability_classes": ["balanced-worker"], "capability_tiers": {"balanced-worker": ["advanced"]}}
                     else:
                         f["enabled_candidates"][candidate]["profile_sha256"] = "0" * 64
                     code, result = run(f)
+                    if mutation in ("unavailable", "unsupported"):
+                        self.assertEqual(2, code, result)
+                        self.assertEqual("human-gate", result["status"])
+                        continue
                     self.assertEqual(0, code, result)
                     self.assertEqual("parent/default" if mutation == "unknown" else baseline, result["route_receipt"]["runtime_mapping"])
 
@@ -3743,11 +3751,16 @@ class CliTests(unittest.TestCase):
             self.assertEqual(0, code, result)
             self.assertEqual(baseline, result["route_receipt"]["runtime_mapping"])
 
-            # Even if Astra is available, missing opt-in cannot make it a baseline fallback.
+            # When high is unavailable, only explicit qualification permits xhigh.
             f = copy.deepcopy(facts)
-            f.pop("enabled_candidates")
-            f["available_models"] = ["gpt-6.3-astra"]
-            self.assertEqual(2, run(f)[0])
+            f["reasoning_efforts"]["gpt-6.3-astra"] = ["xhigh"]
+            code, result = run(f)
+            self.assertEqual(0, code, result)
+            self.assertEqual(candidate, result["route_receipt"]["runtime_mapping"])
+            f["enabled_candidates"] = {}
+            code, result = run(f)
+            self.assertEqual(2, code, result)
+            self.assertEqual("human-gate", result["status"])
             for missing in ("capability_classes", "capability_tiers", "available"):
                 for mode in ("parent_default", "sequential"):
                     f = copy.deepcopy(facts)
@@ -3805,10 +3818,12 @@ class CliTests(unittest.TestCase):
             facts_path.write_text(json.dumps({
                 "custom_agent_surface": "available",
                 "parent_sandbox_mode": "workspace-write",
-                "available_models": ["gpt-6-luna", "gpt-6.1-sol"],
+                "available_models": ["gpt-6-luna", "gpt-6.1-sol", "gpt-6.2-sol", "gpt-6.3-astra"],
                 "reasoning_efforts": {
                     "gpt-6-luna": ["low", "high"],
                     "gpt-6.1-sol": ["medium", "high"],
+                    "gpt-6.2-sol": ["high"],
+                    "gpt-6.3-astra": ["high"],
                 },
                 "enabled_candidates": {},
             }), encoding="utf-8")
@@ -3835,7 +3850,16 @@ class CliTests(unittest.TestCase):
                     )
                     if expected_role not in ("loop_v2a_mechanical_reader", "loop_v2a_fast_explorer"):
                         current_facts = facts_path.read_text(encoding="utf-8")
-                        facts_path.write_text(current_facts.replace("gpt-6.1-sol", "gpt-6-sol"), encoding="utf-8")
+                        # Exclude the higher-tier Astra fallback as well as current Sol.
+                        legacy = json.loads(current_facts)
+                        legacy["available_models"] = ["gpt-6-luna", "gpt-6-sol", "gpt-6-astra"]
+                        legacy["reasoning_efforts"] = {
+                            "gpt-6-luna": ["low", "high"],
+                            "gpt-6-sol": ["medium", "high"],
+                            "gpt-6-astra": ["xhigh"],
+                        }
+                        legacy_facts = json.dumps(legacy)
+                        facts_path.write_text(legacy_facts, encoding="utf-8")
                         rejected = StringIO()
                         with redirect_stdout(rejected):
                             old_code = loopctl.main([

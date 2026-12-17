@@ -776,8 +776,28 @@ exec "''' + real + '''" "$@"
     def test_astra_mapping_and_same_version_roundtrip(self):
         self.assert_same_version_roundtrip("ca9d3944000e62b4ac1a72ee07cee9e8df614ed0", 36)
 
+    def test_role_defaults_mapping_and_same_version_roundtrip(self):
+        self.assert_same_version_roundtrip("cde49286d6d8f236c4382f92c344091f0c3b8f5a", 37)
+
+    def test_role_defaults_upgrade_and_restore_exact_tree(self):
+        changed_roles = {
+            "loop_v2a_advanced_worker.toml",
+            "loop_v2a_deep_reviewer.toml",
+            "loop_v2a_exceptional_researcher.toml",
+            "loop_v2a_routine_reviewer.toml",
+            "loop_v2a_security_reviewer.toml",
+        }
+        self.assert_profile_roundtrip(*REGISTRY["catalogs"][36:38], changed_roles)
+
     def test_astra_opt_in_profiles_upgrade_and_restore_exact_tree(self):
-        old, new = REGISTRY["catalogs"][35:37]
+        candidates = {
+            "loop_v2a_astra_advanced_worker.toml",
+            "loop_v2a_astra_deep_reviewer.toml",
+            "loop_v2a_astra_security_reviewer.toml",
+        }
+        self.assert_profile_roundtrip(*REGISTRY["catalogs"][35:37], candidates)
+
+    def assert_profile_roundtrip(self, old, new, changed_roles):
         groups = ["shared-review-gates", "codex-delivery-workflow", "codex-agent-profiles"]
         self.seed(old["version"], groups=groups, snapshot_revision=old["reviewed_revision"])
         old_source = self.case / f"source-{old['reviewed_revision']}"
@@ -794,9 +814,7 @@ exec "''' + real + '''" "$@"
                 expected = {p.name: p.read_bytes() for p in (source / "agent-profiles").glob("*.toml")}
                 self.assertEqual(expected, {p.name: p.read_bytes() for p in installed.glob("*.toml")})
                 changed = {name for name in original if original[name] != expected[name]}
-                candidates = {name for name in original if name.startswith("loop_v2a_astra_")}
-                self.assertEqual(3, len(candidates))
-                self.assertEqual(candidates if entry is new else set(), changed)
+                self.assertEqual(changed_roles if entry is new else set(), changed)
 
     def assert_same_version_roundtrip(self, revision, prior_count):
         prior = json.loads(subprocess.check_output(
