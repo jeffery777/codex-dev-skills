@@ -1,5 +1,9 @@
 # Changelog / 變更紀錄
 
+## 0.45.1 — 安裝器效能與角色收據 / Installer performance and profile receipts
+
+Issue #450 納入 #449，減少受管安裝與更新的直譯器啟動次數，修正狀態目錄含尾斜線或 `./` 時的角色收據查找。詳見[版本說明](docs/releases/v0.45.1-split.md)。
+
 ## 0.45.0 — 共享角色預設與部署回復 / Role defaults and deployment recovery
 
 Issue #446 整理五個共享角色預設、Astra 候選、Persistent 選用條件與規劃契約載入，補充正式部署與回復原則。詳見[版本說明](docs/releases/v0.45.0-split.md)。
