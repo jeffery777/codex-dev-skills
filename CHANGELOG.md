@@ -1,5 +1,9 @@
 # Changelog / 變更紀錄
 
+## 0.46.0 — 依專案選擇審查工具 / Project-aware review checks
+
+Issue #452 統一程式碼與合併審查的唯讀工具選擇、證據核對及缺失處理。詳見[版本說明](docs/releases/v0.46.0-split.md)。
+
 ## 0.45.1 — 安裝器效能與角色收據 / Installer performance and profile receipts
 
 Issue #450 納入 #449，減少受管安裝與更新的直譯器啟動次數，修正狀態目錄含尾斜線或 `./` 時的角色收據查找。詳見[版本說明](docs/releases/v0.45.1-split.md)。

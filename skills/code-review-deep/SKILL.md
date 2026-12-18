@@ -21,6 +21,10 @@ Code Mode tool orchestration: follow
 `${CODEX_TEMPLATES_DIR:-$HOME/.codex/templates}/orchestration/policies/code-mode-tool-orchestration-policy.md`
 after filesystem installation.
 
+審查程式碼或合併差異時，先依 `../../policies/reusable-workflow-contract.md` 的
+`Project Review Checks` 選擇唯讀工具並核對證據。filesystem 安裝改讀
+`${CODEX_TEMPLATES_DIR:-$HOME/.codex/templates}/orchestration/policies/reusable-workflow-contract.md` 的同名小節。
+
 ## Purpose
 
 Use this skill when routine review is not enough because the change has material blast radius or hidden failure modes.
