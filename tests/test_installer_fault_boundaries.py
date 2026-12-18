@@ -190,6 +190,50 @@ esac''', {"CORE_ROOT": str(self.core_root)})
         return {"PATH": str(directory) + os.pathsep + self.env["PATH"],
                 "FAULT_MARKER": str(self.case / "injected"), "REAL_COMMAND": actual, **(variables or {})}
 
+    def test_profile_receipt_reopens_staged_path_after_hashing(self):
+        self.seed(CURRENT_VERSION, groups=["shared-review-gates", "codex-delivery-workflow", "codex-agent-profiles"])
+        overrides = self.command("python3", r'''
+if [[ "${1:-}" == "-" && "${2:-}" == "$HOME/.codex/agents" && "${3:-}" == *.tsv.receipt.*/value ]]; then
+  exec "$REAL_COMMAND" -c '
+import hashlib, os, shutil, sys
+from pathlib import Path
+
+marker = Path(os.environ["FAULT_MARKER"])
+target = Path(sys.argv[2])
+original = hashlib.sha256
+
+class RebindAfterDigest:
+    completed = 0
+
+    def __init__(self, data):
+        self.digest = original(data)
+
+    def hexdigest(self):
+        value = self.digest.hexdigest()
+        # Preserve all previous rows, but detach any already-open writer.
+        if len(target.read_bytes().splitlines()) != RebindAfterDigest.completed:
+            raise AssertionError("each digest must follow the previous receipt append")
+        RebindAfterDigest.completed += 1
+        shutil.copy2(target, marker)
+        os.replace(marker, target)
+        print("injected-profile-rebind", file=sys.stderr)
+        return value
+
+hashlib.sha256 = RebindAfterDigest
+exec(sys.stdin.read())
+' "${@:2}"
+fi
+''')
+        result = self.run_installer("update", "--all", overrides=overrides)
+        self.assertEqual(0, result.returncode, result.stderr)
+        state, = self.state.glob("agent-profile-*.tsv")
+        expected = sorted(p.name + "\t" + hashlib.sha256(p.read_bytes()).hexdigest()
+                          for p in (self.home / ".codex/agents").glob("*.toml"))
+        self.assertEqual(len(expected), result.stderr.count("injected-profile-rebind"))
+        self.assertTrue(expected)
+        self.assertEqual(expected, sorted(state.read_text().splitlines()))
+        self.assert_version(CURRENT_VERSION)
+
     def payload_unchanged(self, receipt):
         inventory.check_payload(receipt["artifacts"], receipt["roots"])
 
