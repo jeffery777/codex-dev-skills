@@ -1,139 +1,248 @@
-schema_version: 1
+schema_version: 2
 test_root: tests
 test_pattern: test_*.py
 shards:
-  - id: exact-head-merge
-    modules:
+  - id: w00-bridge
+    selectors:
+      - tests.test_pr_text_native_bridge
+  - id: w01
+    selectors:
+      - tests.test_installer_fault_boundaries.InstallerFaultBoundaryTests.test_backup_slot_appearing_after_staging_rolls_back_prior_replacement
+      - tests.test_installer_fault_boundaries.InstallerFaultBoundaryTests.test_core_backup_promotion_and_receipt_faults_restore_exact_old_tree
+      - tests.test_installer_fault_boundaries.InstallerFaultBoundaryTests.test_core_reverse_restore_failure_retains_the_old_root_outside_discovery
+      - tests.test_installer_fault_boundaries.InstallerFaultBoundaryTests.test_twenty_three_to_current_and_back_keeps_exact_closure
+      - tests.test_installer_fault_boundaries.InstallerFaultBoundaryTests.test_umask002_old_source_data_refusal_and_update_keep_restrictive_modes
+      - tests.test_core_release_preparation
+      - tests.test_engineering_workflow
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_apply_and_receipt_failure_restore_payload_and_receipts
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_custom_target_reverse_alias_is_rejected
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_extra_file_diagnostic_is_bounded_and_single_line
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_issue428_recovery_mapping
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_issue430_delegation_mapping
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_manual_retro_mapping_preserves_thirteen_catalogs_and_real_identity
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_same_version_catalog_change_requires_all_in_both_directions
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_v040_diagnostics_to_current_roundtrip_preserves_payload_core_profiles_and_unmanaged
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_v0411_to_current_receipt_fault_restores_exact_tree
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_v0440_roundtrip_from_v0430_release_payload
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_v0450_roundtrip_from_v0440_release
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_v0460_roundtrip_from_v0451
+      - tests.test_eval_context_continuity
+      - tests.test_eval_agent_routing
+      - tests.test_memory_governance_core
+      - tests.test_memory_maintenance_local_entry
+      - tests.test_memory_restore_pilot
+      - tests.test_memory_sqlite_contract_docs
+      - tests.test_eval_operational_evidence
+      - tests.test_evidencectl
+      - tests.test_proposalctl
+      - tests.test_pr_issue_link
+  - id: w02
+    selectors:
       - tests.test_exact_head_merge_readiness_control_plane
-      - tests.test_exact_head_merge_readiness_workflow
+      - tests.test_gitnexus_hook
+      - tests.test_installer_fault_boundaries.InstallerFaultBoundaryTests.test_all_receipt_readback_drift_preserves_unknown_and_original
+      - tests.test_installer_fault_boundaries.InstallerFaultBoundaryTests.test_signal_after_history_receipt_promotion_keeps_complete_transaction
+      - tests.test_installer_fault_boundaries.InstallerFaultBoundaryTests.test_workspace_rmdir_failure_reports_committed_cleanup_pending
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_failed_restore_retains_originals_outside_discovery
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_formal_core_root_rollback_restores_thirteen_file_set_after_lock_failure
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_formal_twenty_six_to_current_and_back_preserves_exact_tree
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_issue421_same_version_roundtrip
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_issue423_receipt_failure_restores_tree
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_issue428_same_version_roundtrip
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_known_discovery_state_and_reverse_alias_are_rejected
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_manual_retro_install_is_explicit_only_and_same_version_requires_all
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_partial_cross_version_scope_requires_all
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_v0411_to_current_roundtrip_preserves_payload_core_profiles_and_unmanaged
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_v0430_preserves_prior_catalogs_and_binds_source
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_wrong_repository_revision_groups_and_paths_are_rejected
+      - tests.test_loop_state_roadmap_docs
+      - tests.test_loopctl
+      - tests.test_qualificationctl
+      - tests.test_memory_governance_profile_proposal
+      - tests.test_native_runtime_contract_docs
+      - tests.test_eval_improvement_lineage
+      - tests.test_improvement_lineage
+      - tests.test_improvement_proposal_contract_docs
+      - tests.test_operational_evidence
+      - tests.test_code_mode_tool_policy
+      - tests.test_security_scan_recovery_contract
+      - tests.test_test_shards
+  - id: w03
+    selectors:
       - tests.test_exact_head_merge_review
+      - tests.test_installer_fault_boundaries.InstallerFaultBoundaryTests.test_cleanup_preserves_unknown_workspace_data_and_changed_original
+      - tests.test_installer_fault_boundaries.InstallerFaultBoundaryTests.test_core_postverification_failure_restores_old_tree_and_receipts
+      - tests.test_installer_runtime_groups
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_core_root_rollback_restores_old_directory_set_after_lock_failure
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_issue421_handoff_mapping
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_issue430_same_version_roundtrip
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_preexisting_unowned_empty_core_root_is_preserved
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_v039_manual_retro_to_v040_roundtrip_preserves_core_and_profiles
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_v040_bridge_roundtrip_requires_all_and_preserves_core_and_profiles
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_v040_workflow_bridge_to_current_roundtrip_preserves_payload_core_profiles_and_unmanaged
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_v0412_release_to_current_roundtrip_preserves_runtime_core_profiles_and_unmanaged
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_v041_adapter_roundtrip_requires_all_preserves_profiles_and_unmanaged_data
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_v0460_review_checks_and_source
+      - tests.test_eval_memory_operation
+      - tests.test_memory_m0_contract_docs
+      - tests.test_memoryctl
+      - tests.test_eval_candidate_evaluation
+      - tests.test_memory_audit_preflight
+      - tests.test_memory_governance_local
+      - tests.test_memory_governance_local_faults
+      - tests.test_memory_maintenance_pilot
+      - tests.test_cli_session_handoff
+      - tests.test_desktop_wrapper_security_fixtures
+      - tests.test_issue_292_heredoc_rca
+      - tests.test_project_python
+      - tests.test_runtime_compatibility_release_docs
+      - tests.test_validate_repo
+  - id: w04
+    selectors:
+      - tests.test_model_failover
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_astra_opt_in_profiles_upgrade_and_restore_exact_tree
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_duplicate_catalog_digests_cannot_select_a_source_by_order
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_extra_bytecode_is_rejected_with_clean_source_guidance
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_planning_mapping_and_same_version_roundtrip
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_receipt_parser_rejects_duplicate_and_path_traversal_without_writes
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_role_defaults_upgrade_and_restore_exact_tree
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_unknown_core_file_blocks_downgrade
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_v039_manual_retro_upgrade_rollback_restores_exact_payload
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_v040_app_server_to_current_roundtrip_preserves_payload_core_profiles_and_unmanaged
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_v0411_mapping_preserves_twenty_one_catalogs_and_real_payload
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_v0412_adapter_to_current_receipt_fault_restores_exact_tree
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_v0412_adapter_to_current_roundtrip_preserves_runtime_core_profiles_and_unmanaged
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_v0412_release_to_current_receipt_fault_restores_exact_tree
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_v041_adapter_to_current_receipt_fault_restores_exact_tree
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_v0440_receipt_failure_restores_v0430
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_v0450_preserves_prior_catalogs_and_binds_source
+      - tests.test_eval_memory_contract
+      - tests.test_evaluationctl
+      - tests.test_governancectl
+      - tests.test_memory_audit_authority
+      - tests.test_memory_governance_faults
+      - tests.test_memory_governance_storage_faults
+      - tests.test_app_server_handoff
+      - tests.test_improvement_lineage_contract_docs
+      - tests.test_core_contract_snapshot
+      - tests.test_policy_loading
+      - tests.test_pr_text_update
+      - tests.test_review_disposition_contract
+  - id: w05
+    selectors:
+      - tests.test_exact_head_merge_readiness_workflow
+      - tests.test_installer_agent_profiles
+      - tests.test_installer_fault_boundaries.InstallerFaultBoundaryTests.test_staged_byte_symlink_and_late_identity_drift_are_rejected
+      - tests.test_hermes_package
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_custom_extra_and_exec_drift_are_preserved_even_force_and_uninstall
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_desktop_adapter_mapping_preserves_twenty_catalogs_and_real_payload
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_extra_skill_files_and_unknown_identical_targets_are_not_adopted
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_issue419_same_version_update_and_rollback
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_receipt_restore_failure_preserves_original_receipt
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_role_defaults_mapping_and_same_version_roundtrip
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_selected_source_guards_reject_payload_catalog_and_repository_drift
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_uninstall_uses_owned_inventory_and_preserves_siblings
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_unsafe_extra_file_is_rejected_without_printing_its_name
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_v040_integrated_handoff_to_current_roundtrip_preserves_payload_core_profiles_and_unmanaged
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_v040_mapping_preserves_fourteen_real_catalogs
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_v041_adapter_to_current_roundtrip_preserves_payload_core_profiles_and_unmanaged
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_v0430_roundtrip_from_v0420_release_payload
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_v0450_roundtrip_from_role_defaults
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_v0451_preserves_prior_catalogs_and_binds_source
+      - tests.test_loop_engineering_core
+      - tests.test_memory_contract
+      - tests.test_memory_operation
+      - tests.test_candidate_evaluation_contract_docs
+      - tests.test_memory_content_pilot
+      - tests.test_memory_governance_process_readback
+      - tests.test_memory_maintenance_entry
+      - tests.test_dev_retro_contract
+      - tests.test_release_state_contract
+  - id: w06
+    selectors:
       - tests.test_exact_head_merge_review_contract_docs
-  - id: gitnexus
-    modules:
+      - tests.test_agent_qualification
+      - tests.test_installer_fault_boundaries.InstallerFaultBoundaryTests.test_append_only_receipts_are_not_modified
+      - tests.test_installer_fault_boundaries.InstallerFaultBoundaryTests.test_cleanup_rm_and_unlock_failures_return_nonzero_and_preserve_data
+      - tests.test_installer_fault_boundaries.InstallerFaultBoundaryTests.test_cleanup_unknown_note_only_preserves_note_after_original_cleanup
+      - tests.test_installer_fault_boundaries.InstallerFaultBoundaryTests.test_core_root_identity_drift_preserves_replacement_and_original
+      - tests.test_installer_fault_boundaries.InstallerFaultBoundaryTests.test_formal_fourteen_upgrade_faults_restore_exact_old_tree
+      - tests.test_installer_fault_boundaries.InstallerFaultBoundaryTests.test_hardlinked_receipt_fifo_and_empty_extra_directory_are_preserved
+      - tests.test_installer_fault_boundaries.InstallerFaultBoundaryTests.test_late_whole_skill_retirement_failure_restores_previous_install
+      - tests.test_installer_fault_boundaries.InstallerFaultBoundaryTests.test_profile_receipt_reopens_staged_path_after_hashing
+      - tests.test_installer_fault_boundaries.InstallerFaultBoundaryTests.test_twenty_file_downgrade_fault_restores_current_tree
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_catalog_generation_rejects_duplicate_and_empty_sets_before_writing
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_issue419_receipt_failure_restores_tree
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_issue423_recipient_mapping
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_legacy_bootstrap_requires_receipt_and_exact_prior_source
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_ownership_receipt_drift_during_state_probe_is_preserved
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_rollback_identity_drift_preserves_custom_and_official_original
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_same_version_install_and_update_are_safe_noops
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_signals_during_artifact_and_receipt_restore_do_not_reenter_rollback
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_v039_traceability_to_current_roundtrip_preserves_core_and_profiles
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_v0413_mapping_preserves_twenty_four_catalogs_and_real_payload
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_v041_release_to_current_roundtrip_preserves_payload_core_profiles_and_unmanaged
+      - tests.test_context_continuity
+      - tests.test_memory_qualification
+      - tests.test_agent_routing
+      - tests.test_memory_governance_pressure_pool
+      - tests.test_improvement_proposal
+      - tests.test_improvementctl
+      - tests.test_lesson_candidates_contract
+  - id: w07
+    selectors:
+      - tests.test_agent_profiles
+      - tests.test_local_model_mapping
+      - tests.test_installer_fault_boundaries.InstallerFaultBoundaryTests.test_active_late_backup_collision_stops_before_promotion
+      - tests.test_installer_fault_boundaries.InstallerFaultBoundaryTests.test_receipt_staging_identity_failure_keeps_targets_and_receipts
+      - tests.test_installer_transitions
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_astra_mapping_and_same_version_roundtrip
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_current_source_identity_records_actual_head_separately_from_reviewed_payload
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_issue419_mapping_only_changes_gitnexus_payload
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_issue421_receipt_failure_restores_tree
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_issue423_same_version_roundtrip
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_issue430_receipt_failure_restores_tree
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_superseded_v0412_payload_is_rejected_despite_identical_catalog
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_traceability_mapping_preserves_previous_catalogs_and_real_identity
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_v040_integrated_to_current_receipt_fault_restores_exact_tree
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_v0420_mapping_preserves_twenty_seven_catalogs_and_real_payload
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_v0450_receipt_failure_restores_v0440
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_verified_identity_drift_during_state_probe_is_preserved
+      - tests.test_eval_loop_engineering
+      - tests.test_eval_memory_sqlite
+      - tests.test_memory_scope_lifecycle
+      - tests.test_memory_sqlite
+      - tests.test_operational_evidence_status_docs
+      - tests.test_github_control_plane_policy
+      - tests.test_validate_loop_ledger
+  - id: w08
+    selectors:
       - tests.test_eval_gitnexus_index_lifecycle
       - tests.test_gitnexus_adapter
       - tests.test_gitnexus_config_guard
-      - tests.test_gitnexus_hook
-  - id: installer-agent-profiles
-    modules:
-      - tests.test_agent_profiles
-      - tests.test_agent_qualification
-      - tests.test_installer_agent_profiles
-      - tests.test_local_model_mapping
-      - tests.test_model_failover
-  - id: installer-fault-boundaries
-    modules:
-      - tests.test_installer_fault_boundaries
-  - id: installer-runtime
-    modules:
-      - tests.test_core_release_preparation
-      - tests.test_engineering_workflow
-      - tests.test_hermes_package
-      - tests.test_installer_runtime_groups
-      - tests.test_installer_transitions
-  - id: installer-source-integrity
-    modules:
-      - tests.test_installer_source_integrity
-  - id: loop-context
-    modules:
-      - tests.test_context_continuity
-      - tests.test_eval_context_continuity
-      - tests.test_eval_loop_engineering
-      - tests.test_loop_engineering_core
-      - tests.test_loop_state_roadmap_docs
-  - id: loop-control
-    modules:
-      - tests.test_loopctl
-  - id: memory-m0
-    modules:
-      - tests.test_eval_memory_contract
-      - tests.test_eval_memory_operation
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_bridge_mapping_preserves_fifteen_real_catalogs_and_payload_identity
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_cooperating_concurrent_update_respects_one_lock
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_downgrade_retirement_failure_restores_all_files
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_issue428_receipt_failure_restores_tree
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_v039_core_adoption_to_current_roundtrip_preserves_exact_core_and_profiles
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_v040_release_to_current_roundtrip_preserves_payload_core_profiles_and_unmanaged
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_v0412_mapping_preserves_twenty_two_catalogs_and_real_payload
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_v0440_preserves_prior_catalogs_and_binds_source
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_v0451_receipt_failure_restores_v0450
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_v0451_roundtrip_from_v0450_release
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_v0460_receipt_failure_restores_v0451
       - tests.test_eval_memory_qualification
-      - tests.test_memory_contract
-      - tests.test_memory_m0_contract_docs
-      - tests.test_memory_operation
-      - tests.test_memory_qualification
-      - tests.test_memoryctl
       - tests.test_operationctl
-      - tests.test_qualificationctl
-  - id: memory-m1-and-evaluation
-    modules:
-      - tests.test_agent_routing
       - tests.test_candidate_evaluation
-      - tests.test_candidate_evaluation_contract_docs
-      - tests.test_eval_agent_routing
-      - tests.test_eval_candidate_evaluation
-      - tests.test_eval_memory_sqlite
-      - tests.test_evaluationctl
-      - tests.test_governancectl
       - tests.test_memory_audit
       - tests.test_memory_audit_adapter
-      - tests.test_memory_audit_authority
       - tests.test_memory_audit_dispatch
       - tests.test_memory_audit_pilot
-      - tests.test_memory_audit_preflight
-      - tests.test_memory_content_pilot
       - tests.test_memory_governance_contract
-      - tests.test_memory_governance_core
-      - tests.test_memory_governance_faults
       - tests.test_memory_governance_g0
-      - tests.test_memory_governance_local
-      - tests.test_memory_governance_local_faults
-      - tests.test_memory_governance_pressure_pool
-      - tests.test_memory_governance_process_readback
-      - tests.test_memory_governance_profile_proposal
-      - tests.test_memory_governance_storage_faults
-      - tests.test_memory_maintenance_entry
-      - tests.test_memory_maintenance_local_entry
-      - tests.test_memory_maintenance_pilot
       - tests.test_memory_pilot
-      - tests.test_memory_restore_pilot
-      - tests.test_memory_scope_lifecycle
-      - tests.test_memory_sqlite
-      - tests.test_memory_sqlite_contract_docs
       - tests.test_sqlitectl
-  - id: native-runtime
-    modules:
-      - tests.test_app_server_handoff
-      - tests.test_cli_session_handoff
-      - tests.test_desktop_wrapper_security_fixtures
       - tests.test_killpg_eperm_probe
-      - tests.test_native_runtime_contract_docs
-  - id: operational-improvement
-    modules:
-      - tests.test_eval_improvement_lineage
       - tests.test_eval_improvement_proposal
-      - tests.test_eval_operational_evidence
-      - tests.test_evidencectl
-      - tests.test_improvement_lineage
-      - tests.test_improvement_lineage_contract_docs
-      - tests.test_improvement_proposal
-      - tests.test_improvement_proposal_contract_docs
-      - tests.test_improvementctl
-      - tests.test_operational_evidence
-      - tests.test_operational_evidence_status_docs
-      - tests.test_proposalctl
-  - id: plugin-packaging
-    modules:
-      - tests.test_core_contract_snapshot
       - tests.test_plugin_packaging
-  - id: repository-policy
-    modules:
-      - tests.test_code_mode_tool_policy
-      - tests.test_dev_retro_contract
-      - tests.test_github_control_plane_policy
       - tests.test_issue_292_event_evidence
-      - tests.test_issue_292_heredoc_rca
-      - tests.test_lesson_candidates_contract
-      - tests.test_policy_loading
-      - tests.test_pr_issue_link
-      - tests.test_pr_text_native_bridge
-      - tests.test_pr_text_update
-      - tests.test_project_python
-      - tests.test_release_state_contract
-      - tests.test_review_disposition_contract
-      - tests.test_runtime_compatibility_release_docs
-      - tests.test_security_scan_recovery_contract
-      - tests.test_test_shards
-      - tests.test_validate_loop_ledger
-      - tests.test_validate_repo
