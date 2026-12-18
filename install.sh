@@ -376,71 +376,117 @@ safe_backup_path() {
   printf '%s\n' "$backup"
 }
 
-validate_owned_safe_directory() {
-  local path="$1" label="$2"
-  [[ -d "$path" && ! -L "$path" ]] || die "$label is not a safe directory: $path"
-  python3 - "$path" "$label" <<'PY'
-import os
-import stat
-import sys
-
-path, label = sys.argv[1:]
-st = os.stat(path, follow_symlinks=False)
-if st.st_uid != os.getuid():
-    print(f"[ERROR] {label} is not owned by the current user: {path}", file=sys.stderr)
-    raise SystemExit(1)
-if stat.S_IMODE(st.st_mode) & 0o022:
-    print(f"[ERROR] {label} is group/world writable: {path}", file=sys.stderr)
-    raise SystemExit(1)
-PY
-}
-
+# Check the directories needed for one operation in order. Do not reuse
+# observations, even when a directory occurs twice in the same request.
 validate_mutable_directory_chain() {
-  local path="$1" label="$2"
-  python3 - "$path" "$label" <<'PY'
+  python3 - "$@" <<'PY'
 import os
 import stat
 import sys
 
-path, label = os.path.abspath(sys.argv[1]), sys.argv[2]
-current = os.path.sep
-for component in path.split(os.path.sep):
-    if not component:
-        continue
-    current = os.path.join(current, component)
-    st = os.lstat(current)
-    if stat.S_ISLNK(st.st_mode) or not stat.S_ISDIR(st.st_mode):
-        print(f"[ERROR] {label} has an unsafe intermediate component: {current}", file=sys.stderr)
+
+def validate_chain(path, label):
+    path = os.path.abspath(path)
+    current = os.path.sep
+    for component in path.split(os.path.sep):
+        if not component:
+            continue
+        current = os.path.join(current, component)
+        st = os.lstat(current)
+        if stat.S_ISLNK(st.st_mode) or not stat.S_ISDIR(st.st_mode):
+            print(f"[ERROR] {label} has an unsafe intermediate component: {current}", file=sys.stderr)
+            raise SystemExit(1)
+        mode = stat.S_IMODE(st.st_mode)
+        trusted_sticky_root = st.st_uid == 0 and bool(mode & stat.S_ISVTX)
+        if st.st_uid not in (0, os.getuid()):
+            print(f"[ERROR] {label} has an untrusted owner on intermediate component: {current}", file=sys.stderr)
+            print(f"[INFO] Visible owner UID={st.st_uid}; current UID={os.getuid()}; mode={mode:04o}.", file=sys.stderr)
+            if sys.platform.startswith("linux"):
+                try:
+                    with open("/proc/self/uid_map", encoding="ascii") as mapping_file:
+                        mapping = mapping_file.read(4097)
+                    if len(mapping) > 4096:
+                        mapping = mapping[:4096]
+                        mapping = mapping[:mapping.rfind("\n")] if "\n" in mapping else ""
+                        print("[INFO] UID mapping diagnostic truncated to complete rows within 4096 bytes; run cat /proc/self/uid_map in this namespace for the full mapping.", file=sys.stderr)
+                    print(f"[INFO] /proc/self/uid_map (inside outside length): {mapping.strip()!r}", file=sys.stderr)
+                except (OSError, UnicodeError) as exc:
+                    print(f"[INFO] UID mapping unavailable: {exc}", file=sys.stderr)
+                try:
+                    with open("/proc/sys/kernel/overflowuid", encoding="ascii") as overflow_file:
+                        overflow_uid = int(overflow_file.read(32).strip())
+                    print(f"[INFO] Kernel overflow UID={overflow_uid}.", file=sys.stderr)
+                    if st.st_uid == overflow_uid:
+                        print("[INFO] This UID may represent an unmapped owner; it does not prove the host owner or establish trust.", file=sys.stderr)
+                except (OSError, UnicodeError, ValueError) as exc:
+                    print(f"[INFO] Overflow UID unavailable: {exc}", file=sys.stderr)
+                print("[INFO] Compare id -u, stat and /proc/self/uid_map in a trusted host shell and this namespace. Retry writes only through an authorized host context after verifying ownership; do not chmod/chown host ancestors to resolve UID mapping.", file=sys.stderr)
+            raise SystemExit(1)
+        if mode & 0o022 and not trusted_sticky_root:
+            print(f"[ERROR] {label} has a group/world-writable intermediate component: {current}", file=sys.stderr)
+            raise SystemExit(1)
+
+
+def validate_owned(path, label):
+    if not os.path.isdir(path) or os.path.islink(path):
+        raise SystemExit(f"[ERROR] {label} is not a safe directory: {path}")
+    st = os.stat(path, follow_symlinks=False)
+    if st.st_uid != os.getuid():
+        print(f"[ERROR] {label} is not owned by the current user: {path}", file=sys.stderr)
         raise SystemExit(1)
-    mode = stat.S_IMODE(st.st_mode)
-    trusted_sticky_root = st.st_uid == 0 and bool(mode & stat.S_ISVTX)
-    if st.st_uid not in (0, os.getuid()):
-        print(f"[ERROR] {label} has an untrusted owner on intermediate component: {current}", file=sys.stderr)
-        print(f"[INFO] Visible owner UID={st.st_uid}; current UID={os.getuid()}; mode={mode:04o}.", file=sys.stderr)
-        if sys.platform.startswith("linux"):
-            try:
-                with open("/proc/self/uid_map", encoding="ascii") as mapping_file:
-                    mapping = mapping_file.read(4097)
-                if len(mapping) > 4096:
-                    mapping = mapping[:4096]
-                    mapping = mapping[:mapping.rfind("\n")] if "\n" in mapping else ""
-                    print("[INFO] UID mapping diagnostic truncated to complete rows within 4096 bytes; run cat /proc/self/uid_map in this namespace for the full mapping.", file=sys.stderr)
-                print(f"[INFO] /proc/self/uid_map (inside outside length): {mapping.strip()!r}", file=sys.stderr)
-            except (OSError, UnicodeError) as exc:
-                print(f"[INFO] UID mapping unavailable: {exc}", file=sys.stderr)
-            try:
-                with open("/proc/sys/kernel/overflowuid", encoding="ascii") as overflow_file:
-                    overflow_uid = int(overflow_file.read(32).strip())
-                print(f"[INFO] Kernel overflow UID={overflow_uid}.", file=sys.stderr)
-                if st.st_uid == overflow_uid:
-                    print("[INFO] This UID may represent an unmapped owner; it does not prove the host owner or establish trust.", file=sys.stderr)
-            except (OSError, UnicodeError, ValueError) as exc:
-                print(f"[INFO] Overflow UID unavailable: {exc}", file=sys.stderr)
-            print("[INFO] Compare id -u, stat and /proc/self/uid_map in a trusted host shell and this namespace. Retry writes only through an authorized host context after verifying ownership; do not chmod/chown host ancestors to resolve UID mapping.", file=sys.stderr)
+    if stat.S_IMODE(st.st_mode) & 0o022:
+        print(f"[ERROR] {label} is group/world writable: {path}", file=sys.stderr)
         raise SystemExit(1)
-    if mode & 0o022 and not trusted_sticky_root:
-        print(f"[ERROR] {label} has a group/world-writable intermediate component: {current}", file=sys.stderr)
-        raise SystemExit(1)
+
+
+def ensure(path, label):
+    # Retain lexical ancestor checks before abspath can collapse components.
+    components = [part for part in path.split("/") if part]
+    current = ""
+    for part in components:
+        current += "/" + part
+        if os.path.islink(current):
+            raise SystemExit(f"[ERROR] Refusing symlink target component: {current}")
+    current = ""
+    for part in components[:-1]:
+        current += "/" + part
+        if os.path.islink(current):
+            raise SystemExit(f"[ERROR] Refusing symlink path component: {current}")
+        if os.path.exists(current) and not os.path.isdir(current):
+            raise SystemExit(f"[ERROR] Refusing non-directory path component: {current}")
+    missing = []
+    ancestor = path
+    while not os.path.exists(ancestor) and not os.path.islink(ancestor):
+        parent, component = os.path.split(ancestor.rstrip("/"))
+        if not component or not parent:
+            raise SystemExit(f"[ERROR] {label} is not a safe directory: {ancestor}")
+        if component != ".":
+            missing.append(component)
+        ancestor = parent
+    validate_chain(ancestor, label + " existing ancestor")
+    current = ancestor
+    for part in reversed(missing):
+        current += "/" + part
+        # Retain mkdir diagnostics and the private creation mask in its child.
+        mask = os.umask(0o077)
+        try:
+            if os.spawnvp(os.P_WAIT, "mkdir", ["mkdir", "-m", "700", current]):
+                raise SystemExit(1)
+        finally:
+            os.umask(mask)
+        validate_chain(current, label + " created path")
+        validate_owned(current, label + " created directory")
+    validate_chain(path, label)
+    validate_owned(path, label)
+
+
+if len(sys.argv) == 3 and sys.argv[1] != "--ensure":
+    validate_chain(*sys.argv[1:])
+elif sys.argv[1] == "--ensure" and len(sys.argv) >= 4 and len(sys.argv) % 2 == 0:
+    for index in range(2, len(sys.argv), 2):
+        ensure(sys.argv[index], sys.argv[index + 1])
+else:
+    raise SystemExit("Invalid directory validation request")
 PY
 }
 
@@ -449,27 +495,9 @@ checked_validator() {
 }
 
 ensure_owned_safe_directory() {
-  local path="$1" label="$2" ancestor current component index
-  local -a missing=()
-  path="$(absolute_path "$path")"
-  checked_validator reject_symlink_components "$path" || return 1
-  checked_validator reject_unsafe_parent_components "$path" || return 1
-  ancestor="$path"
-  while [[ ! -e "$ancestor" && ! -L "$ancestor" ]]; do
-    missing[${#missing[@]}]="$(basename "$ancestor")"
-    ancestor="$(dirname "$ancestor")"
-  done
-  checked_validator validate_mutable_directory_chain "$ancestor" "$label existing ancestor" || return 1
-  current="$ancestor"
-  for ((index=${#missing[@]}-1; index>=0; index--)); do
-    component="${missing[$index]}"
-    current="$current/$component"
-    (umask 077; mkdir -m 700 "$current") || return 1
-    checked_validator validate_mutable_directory_chain "$current" "$label created path" || return 1
-    checked_validator validate_owned_safe_directory "$current" "$label created directory" || return 1
-  done
-  checked_validator validate_mutable_directory_chain "$path" "$label" || return 1
-  checked_validator validate_owned_safe_directory "$path" "$label" || return 1
+  local path
+  path="$(absolute_path "$1")" || return 1
+  validate_mutable_directory_chain --ensure "$path" "$2"
 }
 
 validate_existing_artifact() {
@@ -685,28 +713,22 @@ for candidate in paths:
 PY
 }
 
-path_device() {
-  python3 -c 'import os, sys; print(os.stat(sys.argv[1], follow_symlinks=False).st_dev)' "$1"
-}
-
 validate_managed_backup_root() {
-  local raw_root canonical_root repo skills templates profiles standard_agents standard_legacy candidate
+  local raw_root
   raw_root="$(absolute_path "$MANAGED_BACKUP_ROOT")"
   checked_validator reject_symlink_components "$raw_root" || return 1
   checked_validator reject_unsafe_parent_components "$raw_root" || return 1
-  repo="$(python3 -c 'import os, sys; print(os.path.realpath(sys.argv[1]))' "$ROOT_DIR")" || return 1
-  skills="$(python3 -c 'import os, sys; print(os.path.realpath(sys.argv[1]))' "$CODEX_SKILLS_DIR")" || return 1
-  templates="$(python3 -c 'import os, sys; print(os.path.realpath(sys.argv[1]))' "$CODEX_TEMPLATES_DIR")" || return 1
-  profiles="$(python3 -c 'import os, sys; print(os.path.realpath(sys.argv[1]))' "$CODEX_CUSTOM_AGENTS_DIR")" || return 1
-  standard_agents="$(python3 -c 'import os, sys; print(os.path.realpath(sys.argv[1]))' "$DEFAULT_CODEX_AGENTS_SKILLS_DIR")" || return 1
-  standard_legacy="$(python3 -c 'import os, sys; print(os.path.realpath(sys.argv[1]))' "$DEFAULT_CODEX_LEGACY_SKILLS_DIR")" || return 1
-  canonical_root="$(python3 -c 'import os, sys; print(os.path.realpath(sys.argv[1]))' "$raw_root")" || return 1
-  python3 - "$canonical_root" "$STATE_DIR" "$HOME" "$CODEX_SKILLS_DIR" "$CODEX_TEMPLATES_DIR" "$CODEX_CUSTOM_AGENTS_DIR" "$ROOT_DIR" "$SOURCE_DIR" "$PWD" <<'PY' || return 1
+  python3 - "$raw_root" "$STATE_DIR" "$HOME" "$CODEX_SKILLS_DIR" "$CODEX_TEMPLATES_DIR" "$CODEX_CUSTOM_AGENTS_DIR" \
+    "$DEFAULT_CODEX_AGENTS_SKILLS_DIR" "$DEFAULT_CODEX_LEGACY_SKILLS_DIR" "$ROOT_DIR" "$SOURCE_DIR" "$PWD" <<'PY' || return 1
 import os
 import sys
 from pathlib import Path
 
-staging, state, home, skills, templates, profiles, *contexts = sys.argv[1:]
+raw, state, home, skills, templates, profiles, agents, legacy, *contexts = sys.argv[1:]
+# Resolve each original boundary in order before the separate discovery scan.
+boundaries = [os.path.realpath(p).rstrip("\n") for p in
+              (contexts[0], skills, templates, profiles, agents, legacy)]
+staging = os.path.realpath(raw).rstrip("\n")
 suffixes = (".agents/skills", ".agents/commands", ".codex/skills", ".codex/agents", ".codex/plugins",
             ".grok/skills", ".grok/commands", ".grok/plugins", ".grok/bundled/skills",
             ".claude/skills", ".claude/commands", ".claude/plugins", ".cursor/skills")
@@ -732,12 +754,17 @@ for candidate in (os.path.realpath(staging), os.path.realpath(state)):
     for root in protected:
         if os.path.commonpath((candidate, root)) in (candidate, root):
             raise SystemExit(f"[ERROR] Installer state/staging overlaps a known discovery root: {candidate} and {root}")
+
+def within(path, root):
+    path = path[:-1] if path.endswith("/") else path
+    root = root[:-1] if root.endswith("/") else root
+    return path == root or path.startswith(root + "/")
+
+
+for boundary in boundaries:
+    if within(staging, boundary) or within(boundary, staging):
+        raise SystemExit(f"[ERROR] Managed backup root overlaps a protected repository or target boundary: {raw} and {boundary}")
 PY
-  for candidate in "$repo" "$skills" "$templates" "$profiles" "$standard_agents" "$standard_legacy"; do
-    if path_is_within "$canonical_root" "$candidate" || path_is_within "$candidate" "$canonical_root"; then
-      die "Managed backup root overlaps a protected repository or target boundary: $raw_root and $candidate"
-    fi
-  done
   if [[ -e "$raw_root" && ! -d "$raw_root" ]]; then
     die "Managed backup root is not a directory: $raw_root"
   fi
@@ -750,10 +777,9 @@ init_managed_backup_root() {
   state_base="$(absolute_path "$STATE_BASE")"
   state="$(absolute_path "$STATE_DIR")"
   backups="$(dirname "$root")"
-  ensure_owned_safe_directory "$state_base" "State base directory" || return 1
-  ensure_owned_safe_directory "$state" "Installer state directory" || return 1
-  ensure_owned_safe_directory "$backups" "Managed backups directory" || return 1
-  ensure_owned_safe_directory "$root" "Managed backup root" || return 1
+  validate_mutable_directory_chain --ensure \
+    "$state_base" "State base directory" "$state" "Installer state directory" \
+    "$backups" "Managed backups directory" "$root" "Managed backup root" || return 1
   MANAGED_BACKUP_ROOT="$root"
 }
 
@@ -821,7 +847,7 @@ preflight_core_destination() {
 verify_installed_core() {
   local requested="$1" group
   if [[ -n "$MANAGED_PLAN" && " $MANAGED_GROUPS " != *" shared-review-gates "* ]]; then return 0; fi
-  if [[ -n "$MANAGED_PLAN" ]] && ! printf '%s' "$MANAGED_PLAN" | python3 -c 'import json,sys; raise SystemExit(0 if json.load(sys.stdin)["receipt"]["source"]["core"] else 1)'; then
+  if [[ -n "$MANAGED_PLAN" && "$MANAGED_CORE" == 0 ]]; then
     return 0
   fi
   for group in $(expand_groups "$requested"); do
@@ -1518,8 +1544,38 @@ artifact_identity() {
   python3 "$ROOT_DIR/scripts/installer-inventory.py" identity "$1" "$2"
 }
 
+# With staging arguments, also check both rename boundaries. Each stat is
+# deliberately independent. Applying the transaction re-reads identities.
 path_identity() {
-  python3 -c 'import os, stat, sys; s=os.lstat(sys.argv[1]); print(f"{s.st_dev}:{s.st_ino}:{stat.S_IFMT(s.st_mode)}:{stat.S_IMODE(s.st_mode)}:{s.st_uid}")' "$1"
+  python3 - "$@" <<'PY'
+import os
+import stat
+import sys
+
+
+def identity(path):
+    s = os.lstat(path)
+    return f"{s.st_dev}:{s.st_ino}:{stat.S_IFMT(s.st_mode)}:{stat.S_IMODE(s.st_mode)}:{s.st_uid}"
+
+
+def device(path):
+    return os.stat(path, follow_symlinks=False).st_dev
+
+
+if len(sys.argv) == 2:
+    print(identity(sys.argv[1]))
+else:
+    parent, backup_parent, staging, label, dst, backup = sys.argv[1:]
+    backup_identity = ""
+    if backup:
+        if device(parent) != device(backup_parent):
+            raise SystemExit(f"[WARN] Refusing cross-filesystem backup rename for {label}: {dst} -> {backup}")
+        backup_identity = identity(backup_parent)
+    destination_identity = identity(parent)
+    if device(parent) != device(staging):
+        raise SystemExit(f"[WARN] Refusing cross-filesystem transaction staging for {label}: {dst}")
+    print(destination_identity, backup_identity)
+PY
 }
 
 restore_transaction_signal_handlers() {
@@ -1695,22 +1751,45 @@ cleanup_receipt_staging() {
   return "$cleanup_failed"
 }
 
-intended_profile_path() {
-  local target_rel="$1" destination index
-  destination="$CODEX_CUSTOM_AGENTS_DIR/$target_rel"
-  for ((index=0; index<${#TX_DSTS[@]}; index++)); do
-    if [[ "${TX_DSTS[$index]}" == "$destination" ]]; then
-      printf '%s\n' "${TX_STAGED[$index]}"
-      return 0
-    fi
+# Only collect names here. For each unstaged file, check its type and
+# symlink status immediately before reading its live contents.
+write_profile_receipt() {
+  local item target_rel destination staged index
+  local -a profiles=()
+  [[ " $MANAGED_GROUPS " == *" codex-agent-profiles "* ]] || return 0
+  for item in $(group_agent_profiles codex-agent-profiles); do
+    target_rel="${item##*/}"
+    destination="$CODEX_CUSTOM_AGENTS_DIR/$target_rel"
+    staged=""
+    for ((index=0; index<${#TX_DSTS[@]}; index++)); do
+      if [[ "${TX_DSTS[$index]}" == "$destination" ]]; then
+        staged="${TX_STAGED[$index]}"
+        break
+      fi
+    done
+    profiles+=("$target_rel" "$staged")
   done
-  [[ -f "$destination" && ! -L "$destination" ]] || return 1
-  printf '%s\n' "$destination"
+  python3 - "$CODEX_CUSTOM_AGENTS_DIR" "$1" "${profiles[@]}" <<'PY'
+import hashlib
+import os
+from pathlib import Path
+import sys
+
+for index in range(3, len(sys.argv), 2):
+    name, staged = sys.argv[index:index + 2]
+    path = staged or os.path.join(sys.argv[1], name)
+    if not staged and (not os.path.isfile(path) or os.path.islink(path)):
+        raise SystemExit(1)
+    digest = hashlib.sha256(Path(path).read_bytes()).hexdigest()
+    # As with one shell append per row, bind the output path after hashing.
+    with open(sys.argv[2], "a", encoding="utf-8") as stream:
+        print(name, digest, sep="\t", file=stream)
+PY
 }
 
 stage_receipt_file() {
   local path="$1" label="$2" mode="$3" expanded="$4"
-  local index parent staging staged old group item target_rel intended digest ts verified_identity
+  local index parent staging staged old group ts verified_identity
   parent="$(dirname "$path")"
   ensure_owned_safe_directory "$parent" "$label parent" || return 1
   if [[ -e "$path" || -L "$path" ]]; then
@@ -1727,7 +1806,12 @@ stage_receipt_file() {
   RX_STAGED[$index]="$staged"
   RX_OLD[$index]="$old"
   RX_STATUS[$index]="pending"
-  verified_identity="$(printf '%s' "$MANAGED_PLAN" | python3 -c 'import json,sys; print(json.load(sys.stdin)["receipt_identities"][sys.argv[1]])' "$path")" || return 1
+  case "$path" in
+    "$STATE_FILE") verified_identity="$MANAGED_HISTORY_ID" ;;
+    "$MANAGED_RECEIPT") verified_identity="$MANAGED_INVENTORY_ID" ;;
+    "$PROFILE_STATE_FILE") verified_identity="$MANAGED_PROFILE_ID" ;;
+    *) return 1 ;;
+  esac
   RX_IDENTITIES[$index]="$verified_identity"
   if [[ "$(artifact_identity "$path" file)" != "$verified_identity" ]]; then
     warn "Verified receipt identity changed before staging: $path"
@@ -1753,12 +1837,7 @@ stage_receipt_file() {
       ;;
     profile-state)
       (umask 077; : > "$staged") || return 1
-      for item in $(if [[ " $MANAGED_GROUPS " == *" codex-agent-profiles "* ]]; then group_agent_profiles codex-agent-profiles; fi); do
-        target_rel="$(profile_target "$item")"
-        intended="$(intended_profile_path "$target_rel")" || return 1
-        digest="$(file_sha256 "$intended")" || return 1
-        printf '%s\t%s\n' "$target_rel" "$digest" >> "$staged" || return 1
-      done
+      write_profile_receipt "$staged" || return 1
       ;;
     *) die "Internal error: unsupported receipt staging mode: $mode" ;;
   esac
@@ -1768,7 +1847,7 @@ stage_receipt_file() {
 }
 
 stage_force_update_receipts() {
-  local expanded="$1" has_profiles
+  local expanded="$1"
   stage_receipt_file "$STATE_FILE" "installer state receipt" installed-state "$expanded" || {
     cleanup_receipt_staging || true
     return 1
@@ -1777,8 +1856,7 @@ stage_force_update_receipts() {
     cleanup_receipt_staging || true
     return 1
   }
-  has_profiles="$(printf '%s' "$MANAGED_PLAN" | python3 -c 'import json,sys; plan=json.load(sys.stdin); print(int(sys.argv[1] in plan["receipt_identities"]))' "$PROFILE_STATE_FILE")" || return 1
-  if [[ "$has_profiles" -eq 1 ]]; then
+  if [[ "$MANAGED_PROFILE_ID" != "-" ]]; then
     stage_receipt_file "$PROFILE_STATE_FILE" "agent profile state receipt" profile-state "$expanded" || {
       cleanup_receipt_staging || true
       return 1
@@ -1904,7 +1982,8 @@ apply_force_update_receipts() {
 
 stage_force_update_transaction() {
   local index src dst label expected target_root backup destination_parent backup_parent staging staged staging_parent
-  local destination_device backup_device staging_device
+  local identities
+  local -a directories
   for ((index=0; index<${#TX_SRCS[@]}; index++)); do
     src="${TX_SRCS[$index]}"
     dst="${TX_DSTS[$index]}"
@@ -1912,64 +1991,35 @@ stage_force_update_transaction() {
     expected="${TX_EXPECTED[$index]}"
     target_root="${TX_ROOTS[$index]}"
     backup="${TX_BACKUPS[$index]}"
-    destination_parent="$(dirname "$dst")"
-    ensure_owned_safe_directory "$target_root" "$label target root" || {
-      cleanup_transaction_staging || true
-      return 1
-    }
-    ensure_owned_safe_directory "$destination_parent" "$label destination parent" || {
-      cleanup_transaction_staging || true
-      return 1
-    }
+    destination_parent="${dst%/*}"
+    directories=("$target_root" "$label target root" "$destination_parent" "$label destination parent")
+    backup_parent=""
     if [[ -n "$backup" ]]; then
-      backup_parent="$(dirname "$backup")"
-      ensure_owned_safe_directory "$backup_parent" "$label backup parent" || {
-        cleanup_transaction_staging || true
-        return 1
-      }
-      [[ ! -e "$backup" && ! -L "$backup" ]] || {
-        report_backup_collision "$dst" "$backup"
-        warn "Refusing to overwrite existing managed backup path: $backup"
-        cleanup_transaction_staging || true
-        return 1
-      }
-      destination_device="$(path_device "$destination_parent")" || {
-        cleanup_transaction_staging || true
-        return 1
-      }
-      backup_device="$(path_device "$backup_parent")" || {
-        cleanup_transaction_staging || true
-        return 1
-      }
-      if [[ "$destination_device" != "$backup_device" ]]; then
-        warn "Refusing cross-filesystem backup rename for $label: $dst -> $backup"
-        cleanup_transaction_staging || true
-        return 1
-      fi
-      TX_BACKUP_PARENT_IDENTITIES[$index]="$(path_identity "$backup_parent")" || {
-        cleanup_transaction_staging || true
-        return 1
-      }
+      backup_parent="${backup%/*}"
+      directories+=("$backup_parent" "$label backup parent")
     fi
-    TX_DEST_PARENT_IDENTITIES[$index]="$(path_identity "$destination_parent")" || {
+    validate_mutable_directory_chain --ensure "${directories[@]}" || {
       cleanup_transaction_staging || true
       return 1
     }
+    if [[ -n "$backup" && ( -e "$backup" || -L "$backup" ) ]]; then
+      report_backup_collision "$dst" "$backup"
+      warn "Refusing to overwrite existing managed backup path: $backup"
+      cleanup_transaction_staging || true
+      return 1
+    fi
     staging_parent="$TRANSACTION_DATA_DIR"
-      destination_device="$(path_device "$destination_parent")" || {
-        cleanup_transaction_staging || true
-        return 1
-      }
-      staging_device="$(path_device "$staging_parent")" || {
-        cleanup_transaction_staging || true
-        return 1
-      }
-      if [[ "$destination_device" != "$staging_device" ]]; then
-        warn "Refusing cross-filesystem transaction staging for $label: $dst"
-        cleanup_transaction_staging || true
-        return 1
-      fi
-    staging="$(mktemp -d "$staging_parent/.codex-dev-skills.$(basename "$dst").tmp.XXXXXX")" || {
+    identities="$(path_identity "$destination_parent" "$backup_parent" "$staging_parent" "$label" "$dst" "$backup")" || {
+      cleanup_transaction_staging || true
+      return 1
+    }
+    if [[ "$identities" != ?*" "* || ( -n "$backup" && "$identities" == *" " ) ]]; then
+      cleanup_transaction_staging || true
+      return 1
+    fi
+    TX_DEST_PARENT_IDENTITIES[$index]="${identities%% *}"
+    TX_BACKUP_PARENT_IDENTITIES[$index]="${identities#* }"
+    staging="$(mktemp -d "$staging_parent/.codex-dev-skills.${dst##*/}.tmp.XXXXXX")" || {
       cleanup_transaction_staging || true
       return 1
     }
@@ -2078,7 +2128,7 @@ apply_force_update_transaction() {
     staged="${TX_STAGED[$index]}"
     label="${TX_LABELS[$index]}"
     expected="${TX_EXPECTED[$index]}"
-    destination_parent="$(dirname "$dst")"
+    destination_parent="${dst%/*}"
     current_destination_parent_identity="$(path_identity "$destination_parent")" || {
       warn "Destination parent became unavailable before applying $label: $destination_parent"
       recover_artifact_failure "$((index - 1))"
@@ -2110,7 +2160,7 @@ apply_force_update_transaction() {
       return 1
     fi
     if [[ -n "$backup" ]]; then
-      backup_parent="$(dirname "$backup")"
+      backup_parent="${backup%/*}"
       current_backup_parent_identity="$(path_identity "$backup_parent")" || {
         warn "Managed backup parent became unavailable before applying $label: $backup_parent"
         recover_artifact_failure "$((index - 1))"
@@ -2297,21 +2347,51 @@ prepare_managed_plan() {
     --receipt "$MANAGED_RECEIPT" --history "$STATE_FILE" --target-mode "$CODEX_DEV_SKILLS_TARGET" \
     --action "$action" --groups "$groups" --selection="$requested" \
     --roots "$CODEX_SKILLS_DIR" "$CODEX_TEMPLATES_DIR" "$CODEX_CUSTOM_AGENTS_DIR")" || return 1
-  MANAGED_GROUPS="$(printf '%s' "$MANAGED_PLAN" | python3 -c 'import json,sys; print(" ".join(json.load(sys.stdin)["receipt"]["groups"]))')" || return 1
-  VERSION="$(printf '%s' "$MANAGED_PLAN" | python3 -c 'import json,sys; print(json.load(sys.stdin)["receipt"]["source"]["version"])')" || return 1
+  # Extract the immutable fields together. Rebuild this summary from scratch
+  # on every planning pass, including after taking the transaction lock.
+  local summary
+  summary="$(printf '%s' "$MANAGED_PLAN" | python3 -c '
+import json, sys
+plan = json.load(sys.stdin)
+receipt = plan["receipt"]
+source = receipt["source"]
+print(" ".join(receipt["groups"]))
+print(source["version"])
+print(json.dumps(source, sort_keys=True))
+print(int(bool(source["core"])))
+print(int(any(i["kind"] == "agent_profiles" for i in plan["puts"] + plan["retired"] + receipt["artifacts"])))
+from pathlib import Path
+ids = plan["receipt_identities"]
+print(ids[sys.argv[1]])
+print(ids[sys.argv[2]])
+# The first pass discovers whether to initialize the profile target.
+# Only the locked pass stages receipts. Match its key without resolving links.
+needs_profile = any(i["kind"] == "agent_profiles" for i in receipt["artifacts"] + plan["retired"])
+print(ids[str(Path(sys.argv[3]))] if needs_profile and sys.argv[4] == "1" else "-")
+' "$STATE_FILE" "$MANAGED_RECEIPT" "$PROFILE_STATE_FILE" "$TRANSACTION_LOCK_HELD")" || return 1
+  {
+    IFS= read -r MANAGED_GROUPS &&
+    IFS= read -r VERSION &&
+    IFS= read -r MANAGED_SOURCE &&
+    IFS= read -r MANAGED_CORE &&
+    IFS= read -r MANAGED_PROFILES &&
+    IFS= read -r MANAGED_HISTORY_ID &&
+    IFS= read -r MANAGED_INVENTORY_ID &&
+    IFS= read -r MANAGED_PROFILE_ID
+  } <<< "$summary" || return 1
 }
 
 run_managed_transaction() {
-  local action="$1" requested="$2" status=0 core group
+  local action="$1" requested="$2" status=0
+  local MANAGED_SOURCE MANAGED_CORE MANAGED_PROFILES MANAGED_HISTORY_ID MANAGED_INVENTORY_ID MANAGED_PROFILE_ID
   prepare_managed_plan "$action" "$requested" || return 1
-  info "Selected fixed source and included Core: $(printf '%s' "$MANAGED_PLAN" | python3 -c 'import json,sys; s=json.load(sys.stdin)["receipt"]["source"]; print(json.dumps(s,sort_keys=True))')"
+  info "Selected fixed source and included Core: $MANAGED_SOURCE"
   info "Managed groups after $action: $MANAGED_GROUPS"
-  core="$(printf '%s' "$MANAGED_PLAN" | python3 -c 'import json,sys; print("yes" if json.load(sys.stdin)["receipt"]["source"]["core"] else "no")')"
-  if [[ "$core" == "yes" && "$action" != "uninstall" ]]; then
+  if [[ "$MANAGED_CORE" == 1 && "$action" != "uninstall" ]]; then
     PYTHONDONTWRITEBYTECODE=1 python3 "$ROOT_DIR/scripts/validate-core-contract-snapshot.py" --root "$SOURCE_DIR" --layout source --allow-reviewed-history >/dev/null || return 1
     preflight_core_destination shared-review-gates || return 1
   fi
-  if printf '%s' "$MANAGED_PLAN" | python3 -c 'import json,sys; p=json.load(sys.stdin); raise SystemExit(0 if any(i["kind"]=="agent_profiles" for i in p["puts"]+p["retired"]+p["receipt"]["artifacts"]) else 1)'; then
+  if [[ "$MANAGED_PROFILES" == 1 ]]; then
     preflight_agent_target || return 1
     PYTHONDONTWRITEBYTECODE=1 python3 "$ROOT_DIR/skills/loop-engineering/scripts/local_model_mapping.py" \
       installer-check "$CODEX_CUSTOM_AGENTS_DIR" || { warn "Refusing a local model mapping destination"; return 1; }

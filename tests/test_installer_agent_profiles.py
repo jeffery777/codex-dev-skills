@@ -30,6 +30,35 @@ class AgentProfileInstallerTests(InstallerFixture):
         state = next(self.state.glob("agent-profile-*.tsv"))
         self.assertIn(hashlib.sha256(sources[0].read_bytes()).hexdigest(), state.read_text())
 
+    def test_profile_receipt_survives_equivalent_state_paths(self):
+        for action, selection, suffix in (("install", "codex-agent-profiles", "/"),
+                                          ("update", "--all", "/./"), ("update", "--all", "")):
+            with self.subTest(suffix=suffix):
+                result = self.run_installer(action, selection, overrides={
+                    "XDG_STATE_HOME": self.env["XDG_STATE_HOME"] + suffix})
+                self.assertEqual(0, result.returncode, result.stderr)
+                state, = self.state.glob("agent-profile-*.tsv")
+                expected = sorted(p.name + "\t" + hashlib.sha256(p.read_bytes()).hexdigest()
+                                  for p in (ROOT / "agent-profiles").glob("*.toml"))
+                self.assertTrue(expected)
+                self.assertEqual(expected, sorted(state.read_text().splitlines()))
+                self.assert_version(CURRENT_VERSION)
+
+    def test_dot_state_path_rewrites_old_profile_receipt(self):
+        self.seed("0.33.1", groups=self.profile_groups())
+        state, = self.state.glob("agent-profile-*.tsv")
+        before = state.read_bytes()
+        result = self.run_installer("update", "--all", overrides={
+            "XDG_STATE_HOME": self.env["XDG_STATE_HOME"] + "/./"})
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertNotEqual(before, state.read_bytes())
+        expected = sorted(p.name + "\t" + hashlib.sha256(p.read_bytes()).hexdigest()
+                          for p in (ROOT / "agent-profiles").glob("*.toml"))
+        self.assertEqual(expected, sorted(state.read_text().splitlines()))
+        result = self.run_installer("update", "--all")
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assert_version(CURRENT_VERSION)
+
     def test_all_does_not_newly_opt_into_profiles(self):
         result = self.run_installer("install", "--all")
         self.assertEqual(0, result.returncode, result.stderr)

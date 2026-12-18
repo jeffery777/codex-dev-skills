@@ -2,16 +2,9 @@
 """Data-only ownership and payload checks for install.sh (stdlib only)."""
 from __future__ import annotations
 
-import argparse
-import hashlib
-import json
 import os
-from pathlib import Path, PurePosixPath
 import stat
-import subprocess
 import sys
-
-REGISTRY = Path(__file__).resolve().parents[1] / "installer/source-catalogs.json"
 
 
 class PayloadError(ValueError):
@@ -86,9 +79,15 @@ def manifest(path: Path, expected_type: str) -> dict:
                   "executable": bool(file.lstat().st_mode & 0o111)} for rel, file in sorted(paths)}
 
 
-def fingerprint(path: Path, expected_type: str) -> str:
+def fingerprint(path: Path | str, expected_type: str) -> str:
     if not os.path.lexists(path):
         return "missing"
+    # A missing destination needs neither hashing nor traversal imports.
+    import hashlib
+    from pathlib import Path
+
+    if isinstance(path, str):
+        path = Path(path)
     digest = hashlib.sha256()
     entries = [(".", path)]
     if expected_type == "directory":
@@ -104,6 +103,28 @@ def fingerprint(path: Path, expected_type: str) -> str:
         if stat.S_ISREG(metadata.st_mode):
             digest.update(read_file(candidate))
     return digest.hexdigest()
+
+
+# Frequent, fixed-arity internal identity requests only need the filesystem
+# helpers. Preserve the general CLI (including its argument errors) otherwise.
+if (__name__ == "__main__" and len(sys.argv) == 4 and sys.argv[1] == "identity"
+        and sys.argv[3] in ("file", "directory") and os.path.isabs(sys.argv[2])
+        and os.path.normpath(sys.argv[2]) == sys.argv[2]):
+    try:
+        print(fingerprint(sys.argv[2], sys.argv[3]))
+    except (ValueError, OSError, KeyError, TypeError) as exc:
+        print(f"[ERROR] {exc}", file=sys.stderr)
+        raise SystemExit(1)
+    raise SystemExit(0)
+
+
+import argparse
+import hashlib
+import json
+from pathlib import Path, PurePosixPath
+import subprocess
+
+REGISTRY = Path(__file__).resolve().parents[1] / "installer/source-catalogs.json"
 
 
 def git(source: Path, *args: str) -> bytes:

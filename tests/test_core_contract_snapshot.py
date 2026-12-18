@@ -614,52 +614,55 @@ main "$@"
         self.assertFalse(list((templates / "orchestration").rglob(".codex-dev-skills.*")))
 
     def test_cross_device_staging_refuses_managed_core_upgrade(self):
-        home = self.base / "upgrade-core"
-        home.mkdir()
-        env = self.installer_env(home)
-        old_source = self.fixed_source(env, "6b5b0d0bf4e61119a5a87761fc4a6c4d35002e1c", "old-source")
-        installed = subprocess.run([str(ROOT / "install.sh"), "install", "shared-review-gates",
-                                    "--source", str(old_source)],
-                                   cwd=ROOT, env=env, capture_output=True, text=True, timeout=90)
-        self.assertEqual(0, installed.returncode, installed.stderr)
-        templates = home / ".codex/templates"
-        state = home / "state/codex-dev-skills"
-        def installed_snapshot():
-            return {(label, str(p.relative_to(root))): (p.stat().st_mode, p.read_bytes())
-                    for label, root in (("templates", templates), ("skills", home / ".agents/skills"),
-                                        ("state", state)) for p in root.rglob("*") if p.is_file()}
-        before = installed_snapshot()
-        injected = (ROOT / "install.sh").read_text().rsplit('main "$@"', 1)[0]
-        injected = injected.replace('ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"', 'ROOT_DIR="$1"')
-        injected += r'''
-eval "$(declare -f path_device | sed '1s/path_device/original_path_device/')"
-path_device() {
-  # Other managed templates can share this parent. Match the destination
-  # of the current transaction entry as well as its parent device probe.
-  if [[ "${dst:-}" == "$CODEX_TEMPLATES_DIR/orchestration/core" &&
-        "$1" == "$CODEX_TEMPLATES_DIR/orchestration" ]]; then
-    printf 'injected-core-device\n' >&2
-    printf 'synthetic-other-device\n'
-  else
-    original_path_device "$@"
-  fi
-}
-main update shared-review-gates --force
-'''
-        refused = subprocess.run(["bash", "-c", injected, "staging-device-test", str(ROOT)],
-                                 cwd=ROOT, env=env, capture_output=True, text=True, timeout=90)
-        self.assertNotEqual(0, refused.returncode)
-        self.assertIn("cross-filesystem transaction staging for templates orchestration/core:", refused.stderr)
-        self.assertEqual(1, refused.stderr.count("injected-core-device"))
-        self.assertEqual(before, installed_snapshot())
-        self.assertFalse((templates / "orchestration/core").exists())
-        self.assertFalse(list((templates / "orchestration").rglob(".codex-dev-skills.*")))
-        updated = subprocess.run([str(ROOT / "install.sh"), "update", "shared-review-gates", "--force"],
-                                 cwd=ROOT, env=env, capture_output=True, text=True, timeout=90)
-        self.assertEqual(0, updated.returncode, updated.stderr)
-        self.assertEqual(core.SET_DIGEST, core.validate(templates, "filesystem")["document_set_sha256"])
-        self.assertFalse(list((state / "backups/v1").glob("transaction.*")))
-        self.assertFalse(list((templates / "orchestration").rglob(".codex-dev-skills.*")))
+        for boundary, revision in (
+                ("staging", "6b5b0d0bf4e61119a5a87761fc4a6c4d35002e1c"),
+                ("backup", "c31810cdb8558c3bff37d5aa11dfc2dd602d6f6a")):
+            with self.subTest(boundary=boundary):
+                home = self.base / ("upgrade-core-" + boundary)
+                home.mkdir()
+                env = self.installer_env(home)
+                old_source = self.fixed_source(env, revision, "old-source-" + boundary)
+                installed = subprocess.run([str(ROOT / "install.sh"), "install", "shared-review-gates",
+                                            "--source", str(old_source)],
+                                           cwd=ROOT, env=env, capture_output=True, text=True, timeout=90)
+                self.assertEqual(0, installed.returncode, installed.stderr)
+                templates = home / ".codex/templates"
+                state = home / "state/codex-dev-skills"
+                def installed_snapshot():
+                    return {(label, str(p.relative_to(root))): (p.stat().st_mode, p.read_bytes())
+                            for label, root in (("templates", templates), ("skills", home / ".agents/skills"),
+                                                ("state", state)) for p in root.rglob("*") if p.is_file()}
+                before = installed_snapshot()
+                injected = (ROOT / "install.sh").read_text().rsplit('main "$@"', 1)[0]
+                injected = injected.replace('ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"', 'ROOT_DIR="$1"')
+                # Change only the probed device, so path_identity's actual Python
+                # comparisons and diagnostics decide whether the transaction is refused.
+                probe = "    return os.stat(path, follow_symlinks=False).st_dev"
+                self.assertEqual(1, injected.count(probe))
+                device_argument = "3" if boundary == "staging" else "2"
+                injected = injected.replace(probe, "\n".join((
+                    "    value = os.stat(path, follow_symlinks=False).st_dev",
+                    '    if (len(sys.argv) == 7 and sys.argv[4] == "templates orchestration/core"',
+                    f"            and path == sys.argv[{device_argument}]):",
+                    '        print("injected-core-device", file=sys.stderr)',
+                    "        return value + 1",
+                    "    return value")))
+                injected += '\nmain update shared-review-gates --force\n'
+                refused = subprocess.run(["bash", "-c", injected, "staging-device-test", str(ROOT)],
+                                         cwd=ROOT, env=env, capture_output=True, text=True, timeout=90)
+                self.assertNotEqual(0, refused.returncode)
+                diagnostic = "transaction staging" if boundary == "staging" else "backup rename"
+                self.assertIn(f"cross-filesystem {diagnostic} for templates orchestration/core:", refused.stderr)
+                self.assertEqual(1, refused.stderr.count("injected-core-device"))
+                self.assertEqual(before, installed_snapshot())
+                self.assertEqual(boundary == "backup", (templates / "orchestration/core").exists())
+                self.assertFalse(list((templates / "orchestration").rglob(".codex-dev-skills.*")))
+                updated = subprocess.run([str(ROOT / "install.sh"), "update", "shared-review-gates", "--force"],
+                                         cwd=ROOT, env=env, capture_output=True, text=True, timeout=90)
+                self.assertEqual(0, updated.returncode, updated.stderr)
+                self.assertEqual(core.SET_DIGEST, core.validate(templates, "filesystem")["document_set_sha256"])
+                self.assertFalse(list((state / "backups/v1").glob("transaction.*")))
+                self.assertFalse(list((templates / "orchestration").rglob(".codex-dev-skills.*")))
 
     def test_invalid_source_preflight_does_not_create_targets_or_promote_a_plugin(self):
         scripts = self.source / "scripts"
