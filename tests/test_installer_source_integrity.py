@@ -841,6 +841,34 @@ exec "''' + real + '''" "$@"
                 self.assertEqual(entry["catalog_sha256"], receipt["source"]["catalog_sha256"])
                 inventory.check_payload(receipt["artifacts"], self.roots)
 
+    def test_v0460_review_checks_and_source(self):
+        revision = "a721d279a7ebf5e6bb7b27ee17df1c8417876653"
+        prior = json.loads(subprocess.check_output(
+            ["git", "-C", str(ROOT), "show", f"{revision}:installer/source-catalogs.json"]))
+        self.assertEqual(40, len(prior["catalogs"]))
+        self.assertEqual(prior["catalogs"], REGISTRY["catalogs"][:40])
+        source = self.fixed_source(revision)
+        entry = REGISTRY["catalogs"][40]
+        self.assertEqual("0.46.0", entry["version"])
+        self.assertEqual(revision, entry["reviewed_revision"])
+        self.assertEqual(entry, inventory.load_source(source, REGISTRY["catalogs"])[0])
+        self.assertEqual(prior["catalogs"][-1]["core"], entry["core"])
+        policy = "policies/reusable-workflow-contract.md"
+        self.assertIn("## Project Review Checks", (source / policy).read_text())
+        for skill in ("code-review", "code-review-deep", "merge-review", "merge-review-deep", "project-orchestrator"):
+            text = (source / "skills" / skill / "SKILL.md").read_text()
+            self.assertIn("Project Review Checks", text)
+            self.assertIn("orchestration/" + policy, text)
+
+    def test_v0460_roundtrip_from_v0451(self):
+        self.assert_release_roundtrip(REGISTRY["catalogs"][39], REGISTRY["catalogs"][40], "0.45.1")
+
+    def test_v0460_receipt_failure_restores_v0451(self):
+        self.assert_receipt_fault_restores_tree(
+            "0.45.1", REGISTRY["catalogs"][39]["reviewed_revision"],
+            target_revision=REGISTRY["catalogs"][40]["reviewed_revision"],
+        )
+
     def test_v0451_preserves_prior_catalogs_and_binds_source(self):
         revision = "67e50b1f61970c4fdc9bc74bbef3d5a725ccbe4e"
         prior = json.loads(subprocess.check_output(
