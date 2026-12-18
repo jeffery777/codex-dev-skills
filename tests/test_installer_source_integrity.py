@@ -841,6 +841,31 @@ exec "''' + real + '''" "$@"
                 self.assertEqual(entry["catalog_sha256"], receipt["source"]["catalog_sha256"])
                 inventory.check_payload(receipt["artifacts"], self.roots)
 
+    def test_v0451_preserves_prior_catalogs_and_binds_source(self):
+        revision = "67e50b1f61970c4fdc9bc74bbef3d5a725ccbe4e"
+        prior = json.loads(subprocess.check_output(
+            ["git", "-C", str(ROOT), "show", f"{revision}:installer/source-catalogs.json"]))
+        self.assertEqual(39, len(prior["catalogs"]))
+        self.assertEqual(prior["catalogs"], REGISTRY["catalogs"][:39])
+        added = REGISTRY["catalogs"][39]
+        self.assertEqual(revision, added["reviewed_revision"])
+        self.assertEqual("0.45.1", added["version"])
+        self.assertEqual(prior["catalogs"][-1]["core"], added["core"])
+        self.assertEqual(prior["catalogs"][-1]["groups"], added["groups"])
+        self.assertNotIn(added["catalog_sha256"], [c["catalog_sha256"] for c in prior["catalogs"]])
+        selected, identity = inventory.load_source(self.fixed_source(revision), REGISTRY["catalogs"])
+        self.assertEqual(added, selected)
+        self.assertEqual(revision, identity["revision"])
+
+    def test_v0451_roundtrip_from_v0450_release(self):
+        self.assert_release_roundtrip(REGISTRY["catalogs"][38], REGISTRY["catalogs"][39], "0.45.0")
+
+    def test_v0451_receipt_failure_restores_v0450(self):
+        self.assert_receipt_fault_restores_tree(
+            "0.45.0", REGISTRY["catalogs"][38]["reviewed_revision"],
+            target_revision=REGISTRY["catalogs"][39]["reviewed_revision"],
+        )
+
     def test_v0450_preserves_prior_catalogs_and_binds_source(self):
         revision = "521d93f6d330829009c70d1dc2a8341670de1565"
         prior = json.loads(subprocess.check_output(
@@ -864,8 +889,10 @@ exec "''' + real + '''" "$@"
         self.assert_v0450_roundtrip(REGISTRY["catalogs"][37])
 
     def assert_v0450_roundtrip(self, old):
-        new = REGISTRY["catalogs"][38]
-        self.assertEqual("0.44.0", old["version"])
+        self.assert_release_roundtrip(old, REGISTRY["catalogs"][38], "0.44.0")
+
+    def assert_release_roundtrip(self, old, new, expected_old_version):
+        self.assertEqual(expected_old_version, old["version"])
         prior = self.seed(old["version"], groups=list(old["groups"]),
                           snapshot_revision=old["reviewed_revision"])
         old_source = self.case / f"source-{old['reviewed_revision']}"
