@@ -1,5 +1,12 @@
 # 固定來源安裝與回復 / Fixed-source installation and recovery
 
+## Issue #452 的 v0.46.0 升級與回復
+
+第 41 筆映射固定於 `a721d279a7ebf5e6bb7b27ee17df1c8417876653`，保留前 40 筆。
+本版更新五個技能入口與共用審查規範，角色及 Core 不變。
+依[版本說明](releases/v0.46.0-split.md)從 v0.46.0 安裝器更新全部受管群組。
+回復時選擇原本的 v0.45.1 來源，核對檔案與收據。
+
 ## Issue #450 的 v0.45.1 升級與回復
 
 第 40 筆映射固定於 `67e50b1f61970c4fdc9bc74bbef3d5a725ccbe4e`，保留前 39 筆。
