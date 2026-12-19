@@ -188,6 +188,27 @@ class GraphCliTests(unittest.TestCase):
                 self.call()
         self.assertEqual(self.path.read_bytes(), before)
 
+    def test_migrated_optional_blocker_decision(self):
+        from tests.test_loopctl import valid_v1
+
+        contract = valid_v2()
+        write_contract(self.root, contract)
+        for extra, ready in (({}, True), ({"required_human_decision": ""}, True),
+                             ({"required_human_decision": "confirm"}, False),
+                             ({"reason": "pending"}, False)):
+            with self.subTest(extra=extra):
+                legacy = valid_v1()
+                legacy["ledger"]["source_revision"].update(contract["ledger"]["source_revision"])
+                legacy["tasks"][0]["blocker"] = {"kind": "none", "reason": "", **extra}
+                doc, _ = loop_yaml.migrate_v1(
+                    legacy, target_source_revision=contract["ledger"]["source_revision"],
+                    loop_spec="loop-spec.md", task_manifest="task-manifest.yaml",
+                )
+                self.path.write_text(loop_yaml.dump_yaml(doc))
+                self.assertEqual(json.loads(self.call())["result"], ["T1"] if ready else [])
+                self.assertEqual(json.loads(self.call(op="blocked"))["result"],
+                                 {} if ready else {"T1": ["recorded-blocker"]})
+
     def test_replayed_unblock(self):
         doc = valid_v2()
         manifest = write_contract(self.root, doc)

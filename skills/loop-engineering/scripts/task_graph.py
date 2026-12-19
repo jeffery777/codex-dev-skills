@@ -104,7 +104,12 @@ def project(document, manifest, definitions, operation, key, now):
             require(isinstance(owner, str) and identifier(owner))
         base = f"manifest#/tasks/{index}"
         record = f"ledger#/tasks/{positions[name]}"
-        if task.get("blocker") and task["blocker"] != {"kind": "none", "reason": ""}:
+        # V1 migration preserves the optional blank decision from the ledger template.
+        blocker = task.get("blocker")
+        if blocker and blocker not in (
+            {"kind": "none", "reason": ""},
+            {"kind": "none", "reason": "", "required_human_decision": ""},
+        ):
             reasons.append("recorded-blocker")
         ownership = original.get("ownership", {})
         require(isinstance(ownership, dict))
