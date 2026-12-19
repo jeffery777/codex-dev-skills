@@ -842,9 +842,11 @@ exec "''' + real + '''" "$@"
                 inventory.check_payload(receipt["artifacts"], self.roots)
 
     def test_v0470_graph_and_source(self):
-        revision = "0e4901a557b19c027cc6bddc1c5d05447e763b3b"
+        revision = "339a7fc27c27a491d8b55b08f30ff8af3c71cf03"
+        # Compare published history to the PR base, before the first candidate mapping.
+        baseline = "ca8055a96c78450cdf42a98962e8710bb14f3c6c"
         prior = json.loads(subprocess.check_output(
-            ["git", "-C", str(ROOT), "show", f"{revision}:installer/source-catalogs.json"]))
+            ["git", "-C", str(ROOT), "show", f"{baseline}:installer/source-catalogs.json"]))
         self.assertEqual(42, len(prior["catalogs"]))
         self.assertEqual(prior["catalogs"], REGISTRY["catalogs"][:42])
         entry = REGISTRY["catalogs"][42]

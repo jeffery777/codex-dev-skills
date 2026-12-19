@@ -81419,7 +81419,7 @@
     },
     {
       "catalog_sha256": "61a0b55dde888991c46f2a18b3b01c2b0ca0fe04ba85b6c03890b05e7a787746",
-      "reviewed_revision": "0e4901a557b19c027cc6bddc1c5d05447e763b3b",
+      "reviewed_revision": "339a7fc27c27a491d8b55b08f30ff8af3c71cf03",
       "version": "0.47.0",
       "core": {
         "repository": "jeffery777/engineering-workflow-core",
@@ -82803,7 +82803,7 @@
                   "executable": false
                 },
                 "scripts/task_graph.py": {
-                  "sha256": "343d041436cd56a644149c97191d415d2effc77362d0bbdce007a73ee794f7fd",
+                  "sha256": "035155234061b93a2a36035aaa91034cb8d53ea9830b4228507a9bd057ce6fed",
                   "executable": false
                 }
               }
