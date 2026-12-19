@@ -2,6 +2,7 @@
 import base64
 import copy
 from dataclasses import asdict
+import errno
 import importlib.util
 import io
 import json
@@ -54,6 +55,52 @@ def frame(response):
     return "".join(f"I22_DATA {sequence} {i} {part}\n" for i, part in enumerate(chunks)) + f"I22_END {sequence} {len(chunks)}\n"
 
 
+def read_chunk(fd, *, is_pty):
+    try:
+        return os.read(fd, 4096)
+    except OSError as exc:
+        if is_pty and exc.errno == errno.EIO:
+            return b""  # Linux PTY slave closed.
+        raise
+
+
+def drain_echo(master, deadline):
+    buffered = bytearray()
+    while True:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise AssertionError("PTY echo exceeded bridge deadline")
+        if not select.select([master], [], [], min(0.01, remaining))[0]:
+            break
+        chunk = read_chunk(master, is_pty=True)
+        if not chunk:  # EOF can stay readable. Parse any buffered result first.
+            break
+        buffered.extend(chunk)
+    return bytes(buffered)
+
+
+class EchoTests(unittest.TestCase):
+    def test_readable_eof_preserves_final_result(self):
+        result = b'I22_RESULT {}\r\n'
+        for eof in (b"", OSError(errno.EIO, "closed")):
+            with self.subTest(eof=eof), mock.patch.object(select, "select", return_value=([1], [], [])), \
+                    mock.patch.object(os, "read", side_effect=[result, eof]):
+                self.assertEqual(drain_echo(1, time.monotonic() + 1), result)
+
+    def test_read_errors_propagate(self):
+        for is_pty, code in ((True, errno.EBADF), (False, errno.EIO)):
+            with mock.patch.object(os, "read", side_effect=OSError(code, "failed")):
+                with self.assertRaises(OSError):
+                    read_chunk(1, is_pty=is_pty)
+
+    def test_continuous_echo_obeys_original_deadline(self):
+        with mock.patch.object(time, "monotonic", side_effect=[0, 1]), \
+                mock.patch.object(select, "select", return_value=([1], [], [])), \
+                mock.patch.object(os, "read", return_value=b"echo"):
+            with self.assertRaisesRegex(AssertionError, "deadline"):
+                drain_echo(1, 1)
+
+
 class Tests(unittest.TestCase):
     def run_bridge(self, input_packet=None, *, mode="pipe", fault=None, live_mutation=None):
         request = packet() if input_packet is None else input_packet
@@ -82,10 +129,7 @@ class Tests(unittest.TestCase):
                         remaining = deadline - time.monotonic()
                         if remaining <= 0 or not select.select([read_fd], [], [], remaining)[0]:
                             self.fail(f"bounded bridge did not finish: kinds={transcript}, buffered_bytes={len(pending)}, child_status={child.poll()}, prefix={pending[:80]!r}, suffix={pending[-80:]!r}")
-                        try:
-                            chunk = os.read(read_fd, 4096)
-                        except OSError:
-                            chunk = b""
+                        chunk = read_chunk(read_fd, is_pty=master is not None)
                         if not chunk:
                             self.fail("bridge ended without result")
                         pending += chunk
@@ -123,12 +167,14 @@ class Tests(unittest.TestCase):
                             offset = 0
                             while offset < len(part):
                                 offset += os.write(master, part[offset:])
-                            while select.select([master], [], [], 0.01)[0]:
-                                pending += os.read(master, 4096)
+                            pending += drain_echo(master, deadline)
                     else:
                         child.stdin.write(data)
                         child.stdin.flush()
-                child.wait(timeout=2)
+                status = child.wait(timeout=2)
+                if result["phase"] == "VERIFIED":
+                    self.assertEqual(result["code"], "EXACT_READBACK")
+                    self.assertEqual(status, 0)
                 return result, calls, transcript
             finally:
                 if child.poll() is None:

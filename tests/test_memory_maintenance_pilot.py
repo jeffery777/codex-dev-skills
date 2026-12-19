@@ -4,6 +4,7 @@ from dataclasses import replace
 import errno
 import io
 import json
+import multiprocessing
 import os
 from pathlib import Path
 import sqlite3
@@ -15,6 +16,36 @@ from tests.test_memory_audit_pilot import Interaction
 import memory_maintenance_pilot as p
 import memory_governance_core as core_module
 from memory_governance_host import PRODUCTION_ADAPTERS
+
+
+def _commit_then_exit(ports, evidence_path, args, kwargs):
+    def checkpoint(stage):
+        if stage == 'after-commit':
+            os._exit(77)
+
+    ports.clock = p.LocalClock()
+    core = p.GovernanceCore(ports.host(), enabled=True)
+    preview = core.preview(*args, **kwargs)
+    evidence_path.write_text(json.dumps({'id': preview['operation_id'], 'digest': p.c.digest(preview)}))
+    handle = core.authorize(preview)
+    core_module._checkpoint = checkpoint
+    core.execute(handle)
+    raise AssertionError('missing after-commit checkpoint')
+
+
+def assert_exit_after_commit(test, ports, evidence_path, *args, **kwargs):
+    # Use a fresh interpreter: SQLite may crash in a forked macOS process.
+    child = multiprocessing.get_context('spawn').Process(
+        target=_commit_then_exit, args=(ports, evidence_path, args, kwargs))
+    child.start()
+    try:
+        child.join(30)
+        test.assertEqual(77, child.exitcode, 'expected abrupt exit immediately after commit')
+    finally:
+        if child.is_alive():
+            child.kill()
+            child.join(5)
+        child.close()
 
 
 class MaintenanceTests(unittest.TestCase):
@@ -216,28 +247,10 @@ class MaintenanceTests(unittest.TestCase):
         self.assertEqual(130, code)
         self.assertEqual('state-unknown', stream.events[-1]['result'])
 
-    @unittest.skipUnless(hasattr(os, 'fork'), 'POSIX process fixture')
     def test_process_exit_after_commit_fresh_readback_no_grant_revival(self):
         ports, _, _ = self.prepare()
         tuple_path = self.parent / 'operation.json'
-        pid = os.fork()
-        if pid == 0:
-            try:
-                ports.clock = p.LocalClock()
-                core = p.GovernanceCore(ports.host(), enabled=True)
-                preview = core.preview('stop', ports.item_id)
-                tuple_path.write_text(json.dumps({'id': preview['operation_id'], 'digest': p.c.digest(preview)}))
-                handle = core.authorize(preview)
-                def checkpoint(stage):
-                    if stage == 'after-commit':
-                        os._exit(77)
-                core_module._checkpoint = checkpoint
-                core.execute(handle)
-            except BaseException:
-                os._exit(78)
-            os._exit(79)
-        _, status = os.waitpid(pid, 0)
-        self.assertEqual(77, os.waitstatus_to_exitcode(status))
+        assert_exit_after_commit(self, ports, tuple_path, 'stop', ports.item_id)
         observation = json.loads(tuple_path.read_text())
         fresh = p.GovernanceCore(ports.host(), enabled=True)
         report = fresh.readback(observation['id'], observation['digest'])

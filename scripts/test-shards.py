@@ -4,6 +4,8 @@
 from __future__ import annotations
 
 import argparse
+import ast
+import itertools
 import json
 import pathlib
 import re
@@ -19,8 +21,16 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 DEFAULT_MANIFEST = ROOT / "tests" / "test-shards.yaml"
 SHARD_ID_RE = re.compile(r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*\Z")
 MODULE_RE = re.compile(r"tests\.test_[a-z0-9_]+\Z")
+SELECTOR_RE = re.compile(
+    r"tests\.test_[a-z0-9_]+(?:\.[A-Za-z_][A-Za-z0-9_]*\.test_[A-Za-z0-9_]+)?\Z"
+)
+# These two classes use per-case workspaces and a private historical clone per class.
+SPLIT_CLASSES = {
+    "tests.test_installer_fault_boundaries": "InstallerFaultBoundaryTests",
+    "tests.test_installer_source_integrity": "SourceIntegrityInstallerTests",
+}
 TOP_LEVEL_KEYS = {"schema_version", "test_root", "test_pattern", "shards"}
-SHARD_KEYS = {"id", "modules"}
+SHARD_KEYS = {"id", "selectors"}
 
 
 class ManifestError(ValueError):
@@ -37,6 +47,8 @@ def _construct_unique_mapping(
     mapping: dict[Any, Any] = {}
     for key_node, value_node in node.value:
         key = loader.construct_object(key_node, deep=deep)
+        if not isinstance(key, str):
+            raise ManifestError("YAML keys must be strings")
         if key in mapping:
             raise ManifestError(f"duplicate YAML key: {key}")
         mapping[key] = loader.construct_object(value_node, deep=deep)
@@ -65,15 +77,47 @@ def _require_exact_keys(value: dict[str, Any], expected: set[str], label: str) -
         raise ManifestError(f"{label} keys differ; missing={missing}, extra={extra}")
 
 
-def _module_path(repo_root: pathlib.Path, module: str) -> pathlib.Path:
-    return repo_root.joinpath(*module.split(".")).with_suffix(".py")
+def _module_name(selector: str) -> str:
+    return ".".join(selector.split(".")[:2])
 
 
-def _discover_modules(repo_root: pathlib.Path) -> set[str]:
+def _declared_cases(path: pathlib.Path, module: str) -> set[str]:
+    """Keep matrix planning import-free. The unit guard also checks unittest discovery."""
+    try:
+        tree = ast.parse(path.read_bytes(), filename=str(path))
+    except (OSError, SyntaxError, ValueError) as exc:
+        raise ManifestError(f"cannot inspect split module {module}: {exc}") from exc
+    cases: set[str] = set()
+    for node in tree.body:
+        if getattr(node, "name", None) in {"load_tests", "setUpModule", "tearDownModule"}:
+            raise ManifestError(f"unsupported module hook in split module: {module}")
+        if not isinstance(node, ast.ClassDef):
+            continue
+        for method in node.body:
+            if not isinstance(method, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                continue
+            if not method.name.startswith("test"):
+                continue
+            case = f"{module}.{node.name}.{method.name}"
+            if (
+                node.name != SPLIT_CLASSES[module]
+                or isinstance(method, ast.AsyncFunctionDef)
+                or not SELECTOR_RE.fullmatch(case)
+            ):
+                raise ManifestError(f"unsupported split test: {case}")
+            if case in cases:
+                raise ManifestError(f"duplicate test declaration: {case}")
+            cases.add(case)
+    if not cases:
+        raise ManifestError(f"no test cases in split module: {module}")
+    return cases
+
+
+def _discover_selectors(repo_root: pathlib.Path) -> set[str]:
     test_root = repo_root / "tests"
     if not test_root.is_dir() or test_root.is_symlink():
         raise ManifestError("test root must be a regular directory: tests")
-    modules: set[str] = set()
+    selectors: set[str] = set()
     for path in test_root.rglob("test_*.py"):
         if path.is_symlink() or not path.is_file():
             raise ManifestError(f"discovered test entry must be a regular file: {path}")
@@ -81,10 +125,16 @@ def _discover_modules(repo_root: pathlib.Path) -> set[str]:
             raise ManifestError(
                 f"nested test modules require an explicit manifest-contract update: {path}"
             )
-        modules.add(f"tests.{path.stem}")
-    if not modules:
+        module = f"tests.{path.stem}"
+        if not MODULE_RE.fullmatch(module):
+            raise ManifestError(f"invalid test module path: {path}")
+        if module in SPLIT_CLASSES:
+            selectors.update(_declared_cases(path, module))
+        else:
+            selectors.add(module)
+    if not selectors:
         raise ManifestError("no repository test modules were discovered")
-    return modules
+    return selectors
 
 
 def load_manifest(
@@ -102,8 +152,8 @@ def load_manifest(
     if not isinstance(document, dict):
         raise ManifestError("manifest root must be a mapping")
     _require_exact_keys(document, TOP_LEVEL_KEYS, "manifest")
-    if type(document["schema_version"]) is not int or document["schema_version"] != 1:
-        raise ManifestError("schema_version must be integer 1")
+    if type(document["schema_version"]) is not int or document["schema_version"] != 2:
+        raise ManifestError("schema_version must be integer 2")
     if document["test_root"] != "tests":
         raise ManifestError("test_root must be exactly 'tests'")
     if document["test_pattern"] != "test_*.py":
@@ -113,42 +163,40 @@ def load_manifest(
         raise ManifestError("shards must be a non-empty list")
 
     shards: dict[str, tuple[str, ...]] = {}
-    module_owners: dict[str, str] = {}
-    shard_ids: list[str] = []
+    owners: dict[str, str] = {}
     for index, raw_shard in enumerate(raw_shards):
         if not isinstance(raw_shard, dict):
             raise ManifestError(f"shard {index} must be a mapping")
         _require_exact_keys(raw_shard, SHARD_KEYS, f"shard {index}")
         shard_id = raw_shard["id"]
-        modules = raw_shard["modules"]
+        selectors = raw_shard["selectors"]
         if not isinstance(shard_id, str) or not SHARD_ID_RE.fullmatch(shard_id):
             raise ManifestError(f"invalid shard id: {shard_id!r}")
         if shard_id in shards:
             raise ManifestError(f"duplicate shard id: {shard_id}")
-        if not isinstance(modules, list) or not modules:
-            raise ManifestError(f"shard {shard_id} must contain modules")
-        if modules != sorted(modules):
-            raise ManifestError(f"shard {shard_id} modules must be lexically sorted")
-        checked_modules: list[str] = []
-        for module in modules:
-            if not isinstance(module, str) or not MODULE_RE.fullmatch(module):
-                raise ManifestError(f"invalid test module in {shard_id}: {module!r}")
-            if module in module_owners:
+        if not isinstance(selectors, list) or not selectors:
+            raise ManifestError(f"shard {shard_id} must contain selectors")
+        for selector in selectors:
+            if not isinstance(selector, str) or not SELECTOR_RE.fullmatch(selector):
+                raise ManifestError(f"invalid test selector in {shard_id}: {selector!r}")
+            if selector in owners:
                 raise ManifestError(
-                    f"duplicate module {module}: {module_owners[module]} and {shard_id}"
+                    f"duplicate selector {selector}: {owners[selector]} and {shard_id}"
                 )
-            path = _module_path(repo_root, module)
-            if path.is_symlink() or not path.is_file():
-                raise ManifestError(f"manifest module must be a regular file: {module}")
-            module_owners[module] = shard_id
-            checked_modules.append(module)
-        shard_ids.append(shard_id)
-        shards[shard_id] = tuple(checked_modules)
+            owners[selector] = shard_id
+        # Each class must run as a single block in native unittest method order.
+        seen: set[str] = set()
+        for module, group in itertools.groupby(selectors, _module_name):
+            block = list(group)
+            if module in seen or block != sorted(block):
+                raise ManifestError(f"{module} must be contiguous and sorted in {shard_id}")
+            seen.add(module)
+        shards[shard_id] = tuple(selectors)
 
-    if shard_ids != sorted(shard_ids):
+    if list(shards) != sorted(shards):
         raise ManifestError("shard ids must be lexically sorted")
-    discovered = _discover_modules(repo_root)
-    assigned = set(module_owners)
+    discovered = _discover_selectors(repo_root)
+    assigned = set(owners)
     if assigned != discovered:
         raise ManifestError(
             "test inventory differs; "
@@ -159,12 +207,12 @@ def load_manifest(
 
 
 def run_shard(manifest: ShardManifest, shard_id: str, repo_root: pathlib.Path) -> int:
-    modules = manifest.shards.get(shard_id)
-    if modules is None:
+    selectors = manifest.shards.get(shard_id)
+    if selectors is None:
         raise ManifestError(f"unknown shard: {shard_id}")
-    print(f"[INFO] Running shard {shard_id} ({len(modules)} modules)", flush=True)
+    print(f"[INFO] Running shard {shard_id} ({len(selectors)} selectors)", flush=True)
     return subprocess.run(
-        [sys.executable, "-m", "unittest", "-v", "--durations", "10", *modules],
+        [sys.executable, "-m", "unittest", "-v", "--durations", "10", *selectors],
         cwd=repo_root,
         check=False
     ).returncode
@@ -200,9 +248,9 @@ def main(argv: list[str] | None = None) -> int:
     try:
         manifest = load_manifest(arguments.manifest, ROOT)
         if arguments.command == "validate":
-            module_count = sum(len(modules) for modules in manifest.shards.values())
+            modules = {_module_name(s) for group in manifest.shards.values() for s in group}
             print(
-                f"Validated {len(manifest.shards)} shards and {module_count} test modules."
+                f"Validated {len(manifest.shards)} shards and {len(modules)} test modules."
             )
             return 0
         if arguments.command == "list":

@@ -1735,9 +1735,9 @@ workflow eval thresholds, the maintained focused unit groups, the exact test
 shard inventory, and public hygiene checks. The zero-argument command remains
 backward compatible and includes all direct eval acceptance scripts.
 
-Repository unittest modules have one explicit functional owner in
-`tests/test-shards.yaml`. Validate or inspect that offline inventory and rerun
-one shard deterministically through the selected project interpreter:
+The nine shards in `tests/test-shards.yaml` cover each unittest case once.
+Use the project interpreter to check the inventory, list the shard IDs,
+or rerun one shard.
 
 ```bash
 ./scripts/project-python scripts/test-shards.py validate
@@ -1745,20 +1745,33 @@ one shard deterministically through the selected project interpreter:
 ./scripts/project-python scripts/test-shards.py run <shard-id>
 ```
 
-The runner uses native unittest verbose output and reports the ten slowest
-cases after completion. The fourteen-shard matrix keeps source-integrity and
-fault-boundary installer modules in separate shards. The `installer-runtime`
-shard runs the historical upgrade and downgrade cases in
-`tests.test_installer_transitions` alongside runtime-group, release, workflow,
-and package tests. When you change the shared transition fixture, run both
-`installer-source-integrity` and `installer-runtime`. Each module runs once.
+Each shard runs in a separate process. The runner passes the `selectors`
+to unittest in manifest order and reports the ten slowest cases. The
+`w00-bridge` shard runs only `tests.test_pr_text_native_bridge`. Add each
+new test module to one shard. Whole-module selectors include new cases
+automatically.
+
+Only `tests.test_installer_source_integrity` and
+`tests.test_installer_fault_boundaries` use individual case IDs. When you
+add, rename, or remove a case in either module, update the manifest in the
+same change. Keep each class in one contiguous block per shard, in unittest
+method order. Planning checks declarations without importing tests. Run
+`./scripts/project-python -B -m unittest tests.test_test_shards` to compare
+the case IDs with unittest discovery and check the fixture lifecycle.
+
+Each class that inherits from `InstallerFixture` creates its own historical
+clone in each shard where it runs.
+If you change a shared fixture, check that each case still has private
+state and leaves the clone unchanged. Run all affected shards, including
+`w07` for `tests.test_installer_transitions`. Changes to the common
+`InstallerFixture` affect all eight shards from `w01` through `w08`.
 The per-job timeout and aggregate success requirements are unchanged.
 
 Use these verification tiers:
 
 1. Run exact focused test modules for the changed behavior.
 2. Use changed paths, dependency evidence, and optional GitNexus impact
-   analysis to select every affected functional shard. GitNexus evidence does
+   analysis to select every affected shard. GitNexus evidence does
    not prove absence of impact.
 3. Run the affected shards plus repository-wide checks without duplicating
    the validator's focused unit groups.
@@ -1795,9 +1808,10 @@ The local complete equivalent is:
 catalog/installer/version consistency, plugin parity, validators, and direct
 eval acceptance checks still run. It is the CI orchestration mode, not a
 weaker structural check. Unknown, duplicate, extra, and positional arguments
-fail before validation begins. Duplicate, nonexistent, symlinked, and
-unassigned shard modules also fail closed. Ordinary documentation or contract
-changes may use focused tests plus affected shards and rely on exact-head CI
+fail before validation begins. The validator rejects symlinked test files,
+duplicate, unknown, or unassigned selectors, and unsupported case splits.
+Ordinary documentation or contract changes may use focused tests plus
+affected shards and rely on exact-head CI
 for the complete matrix. Runtime, installer, security, and release-sensitive
 changes should run the checks-only orchestration and `run-all` locally; the
 exact-head workflow repeats all shards before the aggregate can succeed.

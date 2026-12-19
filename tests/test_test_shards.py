@@ -1,7 +1,8 @@
 from __future__ import annotations
 
-import io
+import functools
 import importlib.util
+import io
 import pathlib
 import subprocess
 import sys
@@ -49,14 +50,14 @@ class TestShardManifestTests(unittest.TestCase):
             encoding="utf-8",
         )
         document: dict[str, object] = {
-            "schema_version": 1,
+            "schema_version": 2,
             "test_root": "tests",
             "test_pattern": "test_*.py",
             "shards": shards
             if shards is not None
             else [
-                {"id": "alpha", "modules": ["tests.test_alpha"]},
-                {"id": "beta", "modules": ["tests.test_beta"]},
+                {"id": "alpha", "selectors": ["tests.test_alpha"]},
+                {"id": "beta", "selectors": ["tests.test_beta"]},
             ],
         }
         if extra:
@@ -69,35 +70,39 @@ class TestShardManifestTests(unittest.TestCase):
         manifest = subject.load_manifest(MANIFEST, ROOT)
 
         self.assertEqual(tuple(sorted(manifest.shard_ids)), manifest.shard_ids)
-        self.assertEqual(14, len(manifest.shards))
-        self.assertIn("tests.test_test_shards", manifest.shards["repository-policy"])
-        assigned = [module for modules in manifest.shards.values() for module in modules]
+        self.assertEqual(("w00-bridge", *(f"w{i:02}" for i in range(1, 9))), manifest.shard_ids)
+        self.assertEqual(("tests.test_pr_text_native_bridge",), manifest.shards["w00-bridge"])
+        self.assertIn("tests.test_test_shards", manifest.shards["w02"])
+        assigned = [s for group in manifest.shards.values() for s in group]
         discovered = {f"tests.{path.stem}" for path in (ROOT / "tests").glob("test_*.py")}
-        self.assertEqual(discovered, set(assigned))
-        self.assertEqual(len(discovered), len(assigned))
+        self.assertEqual(len(assigned), len(set(assigned)))
+        self.assertEqual(
+            discovered - set(subject.SPLIT_CLASSES), {s for s in assigned if s.count(".") == 1}
+        )
+        self.assertEqual(discovered, {".".join(s.split(".")[:2]) for s in assigned})
 
     def test_duplicate_unassigned_and_nonexistent_modules_fail_closed(self) -> None:
         cases = (
             (
                 [
-                    {"id": "alpha", "modules": ["tests.test_alpha"]},
+                    {"id": "alpha", "selectors": ["tests.test_alpha"]},
                     {
                         "id": "beta",
-                        "modules": ["tests.test_alpha", "tests.test_beta"],
+                        "selectors": ["tests.test_alpha", "tests.test_beta"],
                     },
                 ],
-                "duplicate module",
+                "duplicate selector",
             ),
-            ([{"id": "alpha", "modules": ["tests.test_alpha"]}], "unassigned"),
+            ([{"id": "alpha", "selectors": ["tests.test_alpha"]}], "unassigned"),
             (
                 [
                     {
                         "id": "alpha",
-                        "modules": ["tests.test_alpha", "tests.test_missing"],
+                        "selectors": ["tests.test_alpha", "tests.test_missing"],
                     },
-                    {"id": "beta", "modules": ["tests.test_beta"]},
+                    {"id": "beta", "selectors": ["tests.test_beta"]},
                 ],
-                "regular file",
+                "not_discovered",
             ),
         )
         for shards, message in cases:
@@ -111,23 +116,19 @@ class TestShardManifestTests(unittest.TestCase):
         cases = (
             (
                 [
-                    {"id": "beta", "modules": ["tests.test_beta"]},
-                    {"id": "alpha", "modules": ["tests.test_alpha"]},
+                    {"id": "beta", "selectors": ["tests.test_beta"]},
+                    {"id": "alpha", "selectors": ["tests.test_alpha"]},
                 ],
                 None,
                 "shard ids must be lexically sorted",
             ),
             (
-                [
-                    {
-                        "id": "alpha",
-                        "modules": ["tests.test_beta", "tests.test_alpha"],
-                    }
-                ],
+                [{"id": "alpha$(echo bad)", "selectors": ["tests.test_alpha", "tests.test_beta"]}],
                 None,
-                "modules must be lexically sorted",
+                "invalid shard id",
             ),
-            ([{"id": "alpha", "modules": []}], None, "must contain modules"),
+            (None, {"schema_version": 1}, "schema_version"),
+            ([{"id": "alpha", "selectors": []}], None, "must contain selectors"),
             (None, {"unexpected": True}, "manifest keys differ"),
         )
         for shards, extra, message in cases:
@@ -180,21 +181,130 @@ class TestShardManifestTests(unittest.TestCase):
         )
 
     def test_installer_modules_have_complete_separate_owners(self) -> None:
+        from tests import test_installer_fault_boundaries, test_installer_source_integrity
+
+        def ids(suite):
+            for item in suite:
+                if isinstance(item, unittest.TestSuite):
+                    yield from ids(item)
+                else:
+                    yield item.id()
+
         manifest = subject.load_manifest(MANIFEST, ROOT)
-        expected = {
-            "installer-fault-boundaries": ("tests.test_installer_fault_boundaries",),
-            "installer-runtime": (
-                "tests.test_core_release_preparation",
-                "tests.test_engineering_workflow",
-                "tests.test_hermes_package",
-                "tests.test_installer_runtime_groups",
-                "tests.test_installer_transitions",
-            ),
-            "installer-source-integrity": ("tests.test_installer_source_integrity",),
-        }
-        for shard_id, modules in expected.items():
-            with self.subTest(shard=shard_id):
-                self.assertEqual(modules, manifest.shards[shard_id])
+        loader = unittest.TestLoader()
+        for module, owners in (
+            (test_installer_fault_boundaries, 6),
+            (test_installer_source_integrity, 8),
+        ):
+            with self.subTest(module=module.__name__):
+                self.assertFalse({"load_tests", "setUpModule", "tearDownModule"} & vars(module).keys())
+                discovered = list(ids(loader.loadTestsFromModule(module)))
+                blocks = [
+                    [s for s in group if s.startswith(module.__name__ + ".")]
+                    for group in manifest.shards.values()
+                ]
+                self.assertEqual(owners, sum(bool(block) for block in blocks))
+                self.assertCountEqual(discovered, [s for block in blocks for s in block])
+                for block in blocks:
+                    self.assertEqual(block, [s for s in discovered if s in block])
+                    self.assertEqual(block, list(ids(loader.loadTestsFromNames(block))))
+        self.assertEqual([], loader.errors)
+
+    def test_duplicate_missing_unknown_or_reordered_cases_fail_closed(self) -> None:
+        module = "tests.test_installer_fault_boundaries"
+        first = module + ".InstallerFaultBoundaryTests.test_a"
+        last = module + ".InstallerFaultBoundaryTests.test_b"
+        source = (
+            "raise AssertionError('planning must not import this module')\n"
+            "class InstallerFaultBoundaryTests:\n"
+            "    def test_a(self): pass\n"
+            "    def test_b(self): pass\n"
+        )
+        for selectors, message in (
+            ([first, first, last], "duplicate selector"),
+            ([first], "unassigned"),
+            ([first, last, last + "_missing"], "not_discovered"),
+            ([module, first, last], "not_discovered"),
+            ([last, first], "contiguous and sorted"),
+            ([first, "tests.test_beta", last], "contiguous and sorted"),
+            (["tests.test_alpha.Alpha.test_ok", first, last], "not_discovered"),
+            ([first, last + "; exit 0"], "invalid test selector"),
+            ([first, "-k"], "invalid test selector"),
+            ([first, None], "invalid test selector"),
+        ):
+            with self.subTest(selectors=selectors), tempfile.TemporaryDirectory() as temp:
+                root = pathlib.Path(temp)
+                group = ["tests.test_alpha", *selectors]
+                if "tests.test_beta" not in group:
+                    group.append("tests.test_beta")
+                manifest = self.write_fixture(root, shards=[{"id": "one", "selectors": group}])
+                (root / "tests/test_installer_fault_boundaries.py").write_text(source)
+                with self.assertRaisesRegex(subject.ManifestError, message):
+                    subject.load_manifest(manifest, root)
+
+    def test_split_source_drift_fails_without_importing_tests(self) -> None:
+        case = "tests.test_installer_fault_boundaries.InstallerFaultBoundaryTests.test_a"
+        source = (
+            "raise AssertionError('planning must not import this module')\n"
+            "class InstallerFaultBoundaryTests:\n"
+            "    def test_a(self): pass\n"
+        )
+        with tempfile.TemporaryDirectory() as temp:
+            root = pathlib.Path(temp)
+            group = ["tests.test_alpha", case, "tests.test_beta"]
+            manifest = self.write_fixture(root, shards=[{"id": "one", "selectors": group}])
+            path = root / "tests/test_installer_fault_boundaries.py"
+            path.write_text(source)
+            subject.load_manifest(manifest, root)
+            for change, message in (
+                (source + "    def test_new(self): pass\n", "unassigned"),
+                (source + "    async def test_async(self): pass\n", "unsupported split test"),
+                (source.replace("test_a", "test_renamed"), "not_discovered"),
+                (source + "    def test_a(self): pass\n", "duplicate test declaration"),
+                (source + "def load_tests(*args): pass\n", "unsupported module hook"),
+                (source + "def setUpModule(): pass\n", "unsupported module hook"),
+                (source + "class New:\n    def test_new(self): pass\n", "unsupported split test"),
+            ):
+                with self.subTest(change=change):
+                    path.write_text(change)
+                    with self.assertRaisesRegex(subject.ManifestError, message):
+                        subject.load_manifest(manifest, root)
+
+    def test_runner_preserves_class_and_case_fixtures_in_separate_processes(self) -> None:
+        prefix = "tests.test_installer_fault_boundaries.InstallerFaultBoundaryTests.test_"
+        with tempfile.TemporaryDirectory() as temp:
+            root = pathlib.Path(temp)
+            manifest = self.write_fixture(
+                root,
+                shards=[
+                    {"id": "one", "selectors": ["tests.test_alpha", prefix + "a", prefix + "b"]},
+                    {"id": "two", "selectors": [prefix + "c", "tests.test_beta"]},
+                ],
+            )
+            (root / "tests/__init__.py").touch()
+            (root / "tests/test_installer_fault_boundaries.py").write_text(
+                """import unittest
+def record(value):
+    with open("events", "a") as stream:
+        stream.write(value)
+class InstallerFaultBoundaryTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls): record("[")
+    @classmethod
+    def tearDownClass(cls): record("]")
+    def setUp(self): record("(")
+    def tearDown(self): record(")")
+    def test_a(self): record("a")
+    def test_b(self): record("b")
+    def test_c(self): record("c")
+"""
+            )
+            checked = subject.load_manifest(manifest, root)
+            run = functools.partial(subprocess.run, capture_output=True)
+            with mock.patch.object(subject.subprocess, "run", wraps=run) as runner:
+                self.assertEqual(0, subject.run_all(checked, root))
+            self.assertEqual(2, runner.call_count)
+            self.assertEqual("[(a)(b)][(c)]", (root / "events").read_text())
 
     def test_runner_preserves_nonzero_subprocess_exit(self) -> None:
         manifest = subject.ShardManifest(shards={"alpha": ("tests.test_alpha",)})

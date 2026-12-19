@@ -472,9 +472,11 @@ Run the repository hygiene check:
 
 The zero-argument command remains the complete repository-check path: it runs
 all structural checks, evals, focused unit groups, and the exact shard
-inventory validator. Repository unittest modules are partitioned by stable
-functional ownership in `tests/test-shards.yaml`; duplicate, missing,
-nonexistent, symlinked, and unassigned modules fail closed.
+inventory validator. The [shard manifest](../tests/test-shards.yaml) assigns
+whole modules except for two installer modules that use individual case IDs.
+The validator rejects symlinked test files and duplicate, missing, or unknown
+selectors. See the [verification reference](guides/workflow-reference.md#verification-reference)
+for case updates and fixture checks.
 
 For local development, first run exact focused modules, then every affected
 shard selected from changed paths and dependency evidence:

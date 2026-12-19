@@ -6,14 +6,15 @@ from dataclasses import replace
 import errno
 import io
 import json
-import os
 from pathlib import Path
 import sqlite3
 import unittest
 from unittest import mock
 
 from tests import test_memory_maintenance_pilot as maintenance
-from tests.test_memory_maintenance_pilot import Interaction, p, core_module, PRODUCTION_ADAPTERS
+from tests.test_memory_maintenance_pilot import (
+    Interaction, p, core_module, PRODUCTION_ADAPTERS, assert_exit_after_commit,
+)
 
 
 class ContentTests(unittest.TestCase):
@@ -256,29 +257,11 @@ class ContentTests(unittest.TestCase):
             self.assertTrue(ports.closed)
             self.assertEqual(['add'], [e['operation'] for e in stream.events if e['event'] == 'verified'])
 
-    @unittest.skipUnless(hasattr(os, 'fork'), 'POSIX process fixture')
     def test_process_exit_after_update_commit_fresh_readback_no_grant_revival(self):
         ports, _, _ = self.prepare()
         self.apply(ports, 'add')
         tuple_path = self.parent / 'update-operation.json'
-        pid = os.fork()
-        if pid == 0:
-            try:
-                ports.clock = p.LocalClock()
-                core = p.GovernanceCore(ports.host(), enabled=True)
-                preview = core.preview('update', ports.item_id, ports.candidates['update'])
-                tuple_path.write_text(json.dumps({'id': preview['operation_id'], 'digest': p.c.digest(preview)}))
-                handle = core.authorize(preview)
-                def checkpoint(stage):
-                    if stage == 'after-commit':
-                        os._exit(77)
-                core_module._checkpoint = checkpoint
-                core.execute(handle)
-            except BaseException:
-                os._exit(78)
-            os._exit(79)
-        _, status = os.waitpid(pid, 0)
-        self.assertEqual(77, os.waitstatus_to_exitcode(status))
+        assert_exit_after_commit(self, ports, tuple_path, 'update', ports.item_id, ports.candidates['update'])
         observed = json.loads(tuple_path.read_text())
         fresh = p.GovernanceCore(ports.host(), enabled=True)
         report = fresh.readback(observed['id'], observed['digest'])
