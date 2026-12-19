@@ -841,6 +841,39 @@ exec "''' + real + '''" "$@"
                 self.assertEqual(entry["catalog_sha256"], receipt["source"]["catalog_sha256"])
                 inventory.check_payload(receipt["artifacts"], self.roots)
 
+    def test_v0461_policy_and_source(self):
+        revision = "6f671f28462662437cd028c0f6c1d5641a00713f"
+        prior = json.loads(subprocess.check_output(
+            ["git", "-C", str(ROOT), "show", f"{revision}:installer/source-catalogs.json"]))
+        self.assertEqual(41, len(prior["catalogs"]))
+        self.assertEqual(prior["catalogs"], REGISTRY["catalogs"][:41])
+        source = self.fixed_source(revision)
+        entry = REGISTRY["catalogs"][41]
+        self.assertEqual("0.46.1", entry["version"])
+        self.assertEqual(revision, entry["reviewed_revision"])
+        self.assertEqual(entry, inventory.load_source(source, REGISTRY["catalogs"])[0])
+        old = prior["catalogs"][-1]
+        self.assertEqual(old["core"], entry["core"])
+        path = "policies/model-selection-policy.md"
+        policy = (source / path).read_bytes()
+        self.assertEqual(policy, (source / "plugin/codex-dev-skills" / path).read_bytes())
+        self.assertIn(b"**xHigh**", policy)
+        previous = old["reviewed_revision"]
+        before = subprocess.check_output(["git", "-C", str(ROOT), "show", f"{previous}:{path}"])
+        gate = b"For a native child, consider"
+        self.assertEqual(before[before.index(gate):], policy[policy.index(gate):])
+        subprocess.run(["git", "-C", str(ROOT), "diff", "--exit-code",
+                        previous, revision, "--", "agent-profiles"], check=True)
+
+    def test_v0461_roundtrip_from_v0460(self):
+        self.assert_release_roundtrip(REGISTRY["catalogs"][40], REGISTRY["catalogs"][41], "0.46.0")
+
+    def test_v0461_receipt_failure_restores_v0460(self):
+        self.assert_receipt_fault_restores_tree(
+            "0.46.0", REGISTRY["catalogs"][40]["reviewed_revision"],
+            target_revision=REGISTRY["catalogs"][41]["reviewed_revision"],
+        )
+
     def test_v0460_review_checks_and_source(self):
         revision = "a721d279a7ebf5e6bb7b27ee17df1c8417876653"
         prior = json.loads(subprocess.check_output(

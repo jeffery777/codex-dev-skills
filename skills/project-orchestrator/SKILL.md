@@ -66,6 +66,8 @@ Before delegating, choose the child model and effort for the actual workload.
 Apply “Native subagent effort and Persistent mode” in
 `../../policies/model-selection-policy.md` (filesystem installs use
 `${CODEX_TEMPLATES_DIR:-$HOME/.codex/templates}/orchestration/policies/model-selection-policy.md`).
+For competing designs with interacting constraints, consider a qualified
+GPT-6.3 Astra xHigh role directly when deeper comparison justifies its cost.
 Use a bounded experiment budget and observable stop conditions for Persistent.
 
 - At task start and scope/design changes, assess impact and unknowns under the
