@@ -182,6 +182,11 @@ This section activates none and creates no generic callback/watch framework.
 
 ## 驗證與交付
 
+維護本庫時依 [S1～S4 基準](docs/plans/graph-baseline.md)在既有審查紀錄分列
+資料保密、程式與文件、API 與 Agent、安裝與供應鏈。每次公開操作仍須依
+[安全升級政策](policies/security-review-escalation-policy.md)核對完整內容與目的地。
+本機資料檢查只協助找出需複核的項目，不自動放行或取代必要的 Security Diff Scan。
+
 請用 `./scripts/project-python` 執行本機 Python 驗證。它會設定
 `PYTHONDONTWRITEBYTECODE=1`，讓本次執行及繼承此環境的 Python 子程序
 在匯入模組時不寫入位元碼。這項設定不會清除既有快取。

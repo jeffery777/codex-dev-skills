@@ -4,6 +4,49 @@ Loop engineering in this repository means a bounded, evidence-driven agent workf
 
 The user-facing entrypoint is `loop-engineering`.
 
+## 唯讀任務圖
+
+[階段計畫](plans/graph-engineering.md)的 P3 使用既有 V2 帳本、規格與任務清單。
+從 Git 根目錄執行，將範例中的帳本和任務代號換成實際值。
+
+```sh
+./scripts/project-python skills/loop-engineering/scripts/loopctl.py graph validate ledger.yaml --repo-root .
+./scripts/project-python skills/loop-engineering/scripts/loopctl.py graph ready ledger.yaml --repo-root .
+./scripts/project-python skills/loop-engineering/scripts/loopctl.py graph explain ledger.yaml T1 --repo-root . --format markdown
+```
+
+預設輸出 JSON，可改用 Markdown 的 JSON 程式碼區塊。validate 驗證來源與重播，
+show 列出各任務，order 依依賴關係排序，blocked 顯示未結案任務的阻擋原因。
+dependencies、dependents 和 explain 需指定任務，前兩者分列直接與全部可達節點。
+manifest# 和 ledger# 後接 JSON Pointer，依輸出的 SHA-256 核對相同檔案後查閱。
+引用可定位範圍、驗收、驗證、證據與阻擋紀錄。分享輸出前仍須檢查任務與責任人識別。
+
+ready 只列目前符合狀態、依賴、必要欄位、人工關卡與認領限制的候選。
+以查詢當時的時鐘判斷租約，逾期仍須明確處置。conflicts 按 POSIX 路徑字面正規化後
+相同的 scope.in 或 ownership.expected_paths 分組，列出每個成員的首個對應位置。
+已完成但仍有有效或逾期未處置認領的任務仍占用資源。兩個候選也可能互相衝突。
+未展開目錄、萬用字元、符號連結或大小寫別名。查詢無法證明可平行或取得授權，
+不派工、不連網、不變更帳本，不需要 GitNexus。輸入錯誤回傳 2，先核對來源與事件歷史。
+
+每檔上限 4 MiB，YAML 每份最多 350,000 個節點、深度 64、禁用別名。
+最多 10,000 任務、10,000 事件、100,000 依賴邊，帳本位元組數乘事件數上限
+512 MiB。圖識別限 256 個可列印字元，資源限 1,024 字元，JSON 上限 8 MiB。
+任一限制都可能先達到。進行中須符合目前分支及提交，終止後沿用既有祖先審計條件。
+
+### 效能紀錄
+
+以 [P2 方法](../evals/engineering-methods/README.md)固定同機 Python 3.12.9 的鏈狀圖，
+執行 `./scripts/project-python scripts/benchmark-task-graph.py`。每步預熱一次，
+五次取中位毫秒，另量一次 tracemalloc 峰值。首次基準後、修正重測前設定調查門檻為
+耗時超過基準兩倍加 1 ms，或峰值超過兩倍加 65,536 bytes。表內依序為基準與重測，
+兩次峰值相同。限記憶體內的各步驟，不涵蓋 YAML、Git、非空事件重播或 CLI 總時間。
+
+| 節點 / 邊 | 清單 ms | 空歷史重播 ms | 拓樸 ms | 上游 ms | 四步峰值 bytes |
+|---|---|---|---|---|---|
+| 100 / 99 | 0.210 → 0.246 | 0.572 → 0.714 | 0.056 → 0.060 | 0.012 → 0.013 | 45240 / 78848 / 15808 / 10504 |
+| 1000 / 999 | 2.186 → 2.252 | 6.029 → 5.896 | 0.599 → 0.552 | 0.122 → 0.115 | 513652 / 943952 / 171064 / 41856 |
+| 10000 / 9999 | 24.328 → 22.487 | 72.060 → 67.182 | 6.160 → 5.883 | 1.521 → 1.233 | 5037204 / 9549584 / 1584136 / 655624 |
+
 ## What It Adds
 
 Select `loop-engineering` when the user explicitly requests its durable loop

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections import Counter
 import copy
 import datetime as dt
 import pathlib
@@ -52,10 +53,32 @@ def _require_yaml() -> Any:
 
 
 def load_yaml(path: pathlib.Path) -> dict[str, Any]:
+    return _parse_yaml(path)
+
+
+def parse_graph_yaml(content: bytes) -> dict[str, Any]:
+    return _parse_yaml(pathlib.Path("graph-input"), content)
+
+
+def _parse_yaml(path: pathlib.Path, content: bytes | None = None) -> dict[str, Any]:
     parser = _require_yaml()
 
     class UniqueKeyLoader(parser.SafeLoader):
         pass
+
+    class GraphLoader(UniqueKeyLoader):
+        depth = 0
+        remaining = 350_000
+
+        def compose_node(self, parent, index):
+            self.remaining -= 1
+            if self.remaining < 0 or self.depth >= 64 or self.check_event(parser.AliasEvent):
+                raise LedgerValidationError("graph YAML budget or alias rejected")
+            self.depth += 1
+            try:
+                return super().compose_node(parent, index)
+            finally:
+                self.depth -= 1
 
     def construct_mapping(loader: Any, node: Any, deep: bool = False) -> dict[Any, Any]:
         mapping: dict[Any, Any] = {}
@@ -84,7 +107,8 @@ def load_yaml(path: pathlib.Path) -> dict[str, Any]:
         parser.resolver.BaseResolver.DEFAULT_MAPPING_TAG, construct_mapping
     )
     try:
-        value = parser.load(path.read_text(encoding="utf-8"), Loader=UniqueKeyLoader)
+        text = path.read_text(encoding="utf-8") if content is None else content.decode("utf-8")
+        value = parser.load(text, Loader=GraphLoader if content is not None else UniqueKeyLoader)
     except (OSError, parser.YAMLError) as exc:
         raise LedgerValidationError(f"could not parse {path}: {exc}") from exc
     if not isinstance(value, dict):
@@ -302,7 +326,7 @@ def validate_ledger(document: dict[str, Any], *, allow_placeholders: bool = Fals
                 errors.append(f"task {task_id} blocker must be a mapping")
             elif not blocker.get("reason") or str(blocker.get("reason")).startswith("<"):
                 errors.append(f"task {task_id} blocked requires blocker reason")
-    duplicates = sorted({item for item in ids if ids.count(item) > 1})
+    duplicates = sorted(item for item, count in Counter(ids).items() if count > 1)
     errors.extend(f"duplicate task id {item}" for item in duplicates)
     if not allow_placeholders and version == 1:
         errors.extend(_dependency_errors(tasks))

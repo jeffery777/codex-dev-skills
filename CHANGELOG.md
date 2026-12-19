@@ -1,5 +1,9 @@
 # Changelog / 變更紀錄
 
+## 0.47.0 — 唯讀任務圖與工程方法
+
+Issue #458 以既有 V2 帳本重建任務圖，補上六種工程方法與配對評測。詳見[版本說明](docs/releases/v0.47.0-split.md)。
+
 ## 0.46.1 — Orchestrator 選用 xHigh 的判斷與範例
 
 Issue #456 說明如何依設計取捨選用 High 或 xHigh，保留 Persistent 條件與角色預設。詳見[版本說明](docs/releases/v0.46.1-split.md)。

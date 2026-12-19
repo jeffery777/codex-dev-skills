@@ -841,6 +841,34 @@ exec "''' + real + '''" "$@"
                 self.assertEqual(entry["catalog_sha256"], receipt["source"]["catalog_sha256"])
                 inventory.check_payload(receipt["artifacts"], self.roots)
 
+    def test_v0470_graph_and_source(self):
+        revision = "339a7fc27c27a491d8b55b08f30ff8af3c71cf03"
+        # Compare published history to the PR base, before the first candidate mapping.
+        baseline = "ca8055a96c78450cdf42a98962e8710bb14f3c6c"
+        prior = json.loads(subprocess.check_output(
+            ["git", "-C", str(ROOT), "show", f"{baseline}:installer/source-catalogs.json"]))
+        self.assertEqual(42, len(prior["catalogs"]))
+        self.assertEqual(prior["catalogs"], REGISTRY["catalogs"][:42])
+        entry = REGISTRY["catalogs"][42]
+        self.assertEqual("0.47.0", entry["version"])
+        self.assertEqual(revision, entry["reviewed_revision"])
+        source = self.fixed_source(revision)
+        self.assertEqual(entry, inventory.load_source(source, REGISTRY["catalogs"])[0])
+        self.assertEqual(prior["catalogs"][-1]["core"], entry["core"])
+        for path in ("skills/loop-engineering/scripts/task_graph.py",
+                     "policies/reusable-workflow-details.md", "policies/reusable-workflow-contract.md"):
+            self.assertEqual((source / path).read_bytes(),
+                             (source / "plugin/codex-dev-skills" / path).read_bytes())
+
+    def test_v0470_roundtrip_from_v0461(self):
+        self.assert_release_roundtrip(REGISTRY["catalogs"][41], REGISTRY["catalogs"][42], "0.46.1")
+
+    def test_v0470_receipt_failure_restores_v0461(self):
+        self.assert_receipt_fault_restores_tree(
+            "0.46.1", REGISTRY["catalogs"][41]["reviewed_revision"],
+            target_revision=REGISTRY["catalogs"][42]["reviewed_revision"],
+        )
+
     def test_v0461_policy_and_source(self):
         revision = "6f671f28462662437cd028c0f6c1d5641a00713f"
         prior = json.loads(subprocess.check_output(

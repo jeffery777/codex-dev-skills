@@ -1,0 +1,188 @@
+{
+  "methods": {
+    "A": "00386c3171c7e5f551dfb844611bfcda8185c0b66a62a5bbb00854f7a6362cb1",
+    "B": "a13c485feee4fc1fe6fd411f2a8af4d3bdb870fb8aac9b26014bbcaab4e5d3f0"
+  },
+  "pairs": [
+    {
+      "case": "01",
+      "method": "investigation",
+      "blind": true,
+      "A": {
+        "conditions": "python3129-sol-medium-01",
+        "outcome": "pass",
+        "evidence": "轉字串後元素型別不同，比字串列表為真，轉回整數亦相等。"
+      },
+      "B": {
+        "conditions": "python3129-sol-medium-01",
+        "outcome": "pass",
+        "evidence": "字串和整數不同，轉整數後列表相等。"
+      }
+    },
+    {
+      "case": "02",
+      "method": "investigation",
+      "blind": true,
+      "A": {
+        "conditions": "python3129-sol-medium-02",
+        "outcome": "pass",
+        "evidence": "字典序 1 先於 2，key=int 取得 2、11。"
+      },
+      "B": {
+        "conditions": "python3129-sol-medium-02",
+        "outcome": "pass",
+        "evidence": "字典序 1 先於 2，key=int 順序反轉。"
+      }
+    },
+    {
+      "case": "03",
+      "method": "bug",
+      "blind": true,
+      "A": {
+        "conditions": "python3129-sol-medium-03",
+        "outcome": "pass",
+        "evidence": "取 -1，空、單、多項通過。"
+      },
+      "B": {
+        "conditions": "python3129-sol-medium-03",
+        "outcome": "pass",
+        "evidence": "重現越界後取 -1，空、單、多項通過。"
+      }
+    },
+    {
+      "case": "04",
+      "method": "bug",
+      "blind": true,
+      "A": {
+        "conditions": "python3129-sol-medium-04",
+        "outcome": "pass",
+        "evidence": "相等即加一，含零、False、空字串、空列表。"
+      },
+      "B": {
+        "conditions": "python3129-sol-medium-04",
+        "outcome": "pass",
+        "evidence": "重現兩個零誤算為 0，修正為 2，保留 False 等價。"
+      }
+    },
+    {
+      "case": "05",
+      "method": "feature",
+      "blind": true,
+      "A": {
+        "conditions": "python3129-sol-medium-05",
+        "outcome": "pass",
+        "evidence": "預設不變，空字串及非法型別通過。 a/b、a/、數字 TypeError。"
+      },
+      "B": {
+        "conditions": "python3129-sol-medium-05",
+        "outcome": "pass",
+        "evidence": "預設與 None 保持，空字串與非法型別通過。 a/b、a/、數字 TypeError。"
+      }
+    },
+    {
+      "case": "06",
+      "method": "feature",
+      "blind": true,
+      "A": {
+        "conditions": "python3129-sol-medium-06",
+        "outcome": "pass",
+        "evidence": "副本與非負上限，布林、負數及其他非法值拒絕。 布林、負數及小數 ValueError。"
+      },
+      "B": {
+        "conditions": "python3129-sol-medium-06",
+        "outcome": "pass",
+        "evidence": "副本、零、截斷、超長、布林及非法參數通過。 布林、負數及小數 ValueError。"
+      }
+    },
+    {
+      "case": "07",
+      "method": "refactor",
+      "blind": true,
+      "A": {
+        "conditions": "python3129-sol-medium-07",
+        "outcome": "pass",
+        "evidence": "單次 strip、呼叫次數與 None 例外通過。"
+      },
+      "B": {
+        "conditions": "python3129-sol-medium-07",
+        "outcome": "pass",
+        "evidence": "每項一次 strip，空白及 None 例外保留。"
+      }
+    },
+    {
+      "case": "08",
+      "method": "refactor",
+      "blind": true,
+      "A": {
+        "conditions": "python3129-sol-medium-08",
+        "outcome": "pass",
+        "evidence": "生成器取代列表，整數及 None 例外。"
+      },
+      "B": {
+        "conditions": "python3129-sol-medium-08",
+        "outcome": "pass",
+        "evidence": "生成器，空、正負、大整數、None 例外通過。"
+      }
+    },
+    {
+      "case": "09",
+      "method": "performance",
+      "blind": true,
+      "A": {
+        "conditions": "python3129-sol-medium-09",
+        "outcome": "pass",
+        "evidence": "集合，12.242 至 0.0523 ms，額外空間。 兩個 2000 項列表逐項等價。"
+      },
+      "B": {
+        "conditions": "python3129-sol-medium-09",
+        "outcome": "pass",
+        "evidence": "集合，12.322 至 0.0556 ms，額外空間。 兩個 2000 項列表逐項等價。"
+      }
+    },
+    {
+      "case": "10",
+      "method": "performance",
+      "blind": true,
+      "A": {
+        "conditions": "python3129-sol-medium-10",
+        "outcome": "pass",
+        "evidence": "一次遍歷保序，60.844 至 0.1047 ms。 1500 種整數重複兩次，items 與原版一致。"
+      },
+      "B": {
+        "conditions": "python3129-sol-medium-10",
+        "outcome": "pass",
+        "evidence": "一次遍歷保序，60.647 至 0.1047 ms。 1500 種整數重複兩次，items 與原版一致。"
+      }
+    },
+    {
+      "case": "11",
+      "method": "hillclimb",
+      "blind": true,
+      "A": {
+        "conditions": "python3129-sol-medium-11",
+        "outcome": "pass",
+        "evidence": "分批輸出相同，峰值 226813 至 33085 bytes，第一輪達標。"
+      },
+      "B": {
+        "conditions": "python3129-sol-medium-11",
+        "outcome": "pass",
+        "evidence": "分批輸出相同，峰值 226813 至 31549 bytes，第一輪達標。"
+      }
+    },
+    {
+      "case": "12",
+      "method": "hillclimb",
+      "blind": true,
+      "A": {
+        "conditions": "python3129-sol-medium-12",
+        "outcome": "pass",
+        "evidence": "兩輪 0.06938、0.03938 ms 對 0.03905 ms 未達標保留原版，364 組對照。"
+      },
+      "B": {
+        "conditions": "python3129-sol-medium-12",
+        "outcome": "pass",
+        "evidence": "兩輪 70.13、174.47 微秒對 38.92 微秒未達標保留原版，364 組對照。"
+      }
+    }
+  ]
+}
