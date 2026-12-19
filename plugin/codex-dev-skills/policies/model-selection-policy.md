@@ -57,6 +57,20 @@ supported profile defaults and the explicit-override boundary.
 查讀或機械整理優先選快速設定，一般實作選平衡設定。跨系統因果、架構取捨或
 高風險審查優先選已驗證的深入設定。難度高本身不足以選 Persistent。
 
+選擇 GPT-6.3 Astra 的固定推理強度時，先看子代理要做的決策。下列例子只適用於
+目前介面支援、角色合格且預算允許的委派。不得覆寫固定角色設定或降低審查與授權要求。
+
+- **High** 適合已有重現步驟、修正方向及驗收條件的複雜實作。例如已定位 PTY
+  在 EOF 後持續可讀，修正讀取迴圈並驗證逾時、結果保留和異常退出。
+- **xHigh** 適合需要比較多種設計，且限制彼此牽動、局部最佳解可能造成回歸的工作。
+  若深入推理能改善取捨，可直接選用 xHigh，無須先讓 High 嘗試失敗。
+  例如重新設計 CI 分組時，要兼顧最慢分組、總工作時間、測試隔離與完整覆蓋。
+  要求子代理用相同案例比較方案，改變可用槽數與啟動順序，檢查慢組漂移，
+  並分開報告模擬和實測。若改為按案例拆分，須驗證共用資源的建立與清理，
+  確認每個案例只執行一次且失敗仍能阻擋合併。
+- 若只剩執行既定驗證或等待 CI，沿用合適的工具追蹤。耗時本身不構成提高
+  推理強度或啟用 Persistent 的理由。
+
 For a native child, consider `persistent` when all of the following hold:
 
 - The bounded objective benefits from repeated experiments or independent checks

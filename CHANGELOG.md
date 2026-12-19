@@ -1,5 +1,9 @@
 # Changelog / 變更紀錄
 
+## 0.46.1 — Orchestrator 選用 xHigh 的判斷與範例
+
+Issue #456 說明如何依設計取捨選用 High 或 xHigh，保留 Persistent 條件與角色預設。詳見[版本說明](docs/releases/v0.46.1-split.md)。
+
 ## 0.46.0 — 依專案選擇審查工具 / Project-aware review checks
 
 Issue #452 統一程式碼與合併審查的唯讀工具選擇、證據核對及缺失處理。詳見[版本說明](docs/releases/v0.46.0-split.md)。
