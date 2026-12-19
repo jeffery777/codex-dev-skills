@@ -1348,6 +1348,11 @@ class CliTests(unittest.TestCase):
             applied = json.loads(output.getvalue())
             self.assertEqual("source_rebound", applied["protected_action"])
             self.assertTrue(applied["live_authorization_verified"])
+            graph_output = StringIO()
+            with redirect_stdout(graph_output):
+                status = loopctl.main(["graph", "ready", str(ledger_path), "--repo-root", str(root)])
+            self.assertEqual(0, status, graph_output.getvalue())
+            self.assertEqual(checkpoint_head, json.loads(graph_output.getvalue())["head"])
             self.assertIsNotNone(applied["protected_history_sha256"])
             rebound = loop_yaml.load_yaml(ledger_path)
             self.assertEqual(

@@ -7,6 +7,7 @@ import argparse
 import copy
 import datetime as dt
 import hashlib
+import io
 import json
 import os
 import pathlib
@@ -21,6 +22,7 @@ sys.path.insert(0, str(HERE))
 
 import loop_core  # noqa: E402
 import loop_yaml  # noqa: E402
+import task_graph  # noqa: E402
 import git_source  # noqa: E402
 import profile_preflight  # noqa: E402
 import agent_routing  # noqa: E402
@@ -312,6 +314,22 @@ def _repo_contract_path(
     return resolved
 
 
+def _contract_stat(root: pathlib.Path, relative: pathlib.Path) -> os.stat_result:
+    """Look up a leaf without following links in any path component."""
+    if relative.is_absolute() or ".." in relative.parts or not relative.parts:
+        raise loop_yaml.LedgerValidationError("invalid repository-relative path")
+    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_NONBLOCK
+    parent = os.open(root, flags)
+    try:
+        for part in relative.parts[:-1]:
+            child = os.open(part, flags, dir_fd=parent)
+            os.close(parent)
+            parent = child
+        return os.stat(relative.name, dir_fd=parent, follow_symlinks=False)
+    finally:
+        os.close(parent)
+
+
 def _bound_contract_bytes(
     path: pathlib.Path,
     repo_root: pathlib.Path,
@@ -364,7 +382,9 @@ def _bound_contract_bytes(
             if total > 4 * 1024 * 1024:
                 raise loop_yaml.LedgerValidationError(f"{label} exceeds its size bound")
         after = os.fstat(descriptor)
-        live = os.stat(lexical, follow_symlinks=False)
+        live = _contract_stat(root, relative)
+        if lexical_root.resolve(strict=True) != root:
+            raise loop_yaml.LedgerValidationError(f"{label} root changed while it was read")
     except loop_yaml.LedgerValidationError:
         raise
     except OSError as exc:
@@ -642,6 +662,86 @@ def _core_evidence(document: dict[str, Any], task: dict[str, Any]) -> dict[str, 
         "blocker_resolved": evidence.get("blocker_resolved"),
         "reopen": evidence.get("reopen"),
     }
+
+
+def command_graph(args: argparse.Namespace) -> int:
+    """Bind reads to the repo and recheck the same inputs before rendering."""
+    try:
+        path = pathlib.Path(os.path.abspath(args.path))
+        root = git_source.verified_git_root(args.repo_root.absolute())
+        task_graph.require(root == args.repo_root.absolute())
+        bindings = {}
+
+        def read(target, digest, label):
+            content, identity = _bound_contract_bytes(target, root, digest, label)
+            task_graph.require(target not in bindings or bindings[target] == identity)
+            bindings[target] = identity
+            return content
+
+        raw = read(path, None, "ledger")
+        doc = loop_yaml.parse_graph_yaml(raw)
+        ledger = doc["ledger"]
+        task_graph.require(ledger["schema_version"] == 2)
+        task_graph.require(len(doc["tasks"]) <= 10_000 and len(doc["events"]) <= 10_000)
+        events = doc["events"]
+        revision = ledger["state_revision"]
+        task_graph.require(type(revision["sequence"]) is int and revision["sequence"] == len(events))
+        task_graph.require(revision["last_event_hash"] == (events[-1]["event_hash"] if events else ""))
+        task_graph.require(len(raw) * len(events) <= 512 * 1024 * 1024)
+        task_graph.require(not loop_yaml.validate_ledger(doc))
+        _verify_git_source(path, doc, root)
+        source = ledger["source_revision"]
+
+        resolved = {}
+
+        def select(reference):
+            local = path.parent / reference
+            try:
+                _contract_stat(root, local.relative_to(root))
+            except FileNotFoundError:
+                return root / reference
+            return local
+
+        def contract(field, digest):
+            reference = ledger[field]
+            task_graph.require(isinstance(reference, str) and reference and
+                               not pathlib.Path(reference).is_absolute() and
+                               ".." not in pathlib.Path(reference).parts)
+            target = select(reference)
+            first = resolved.setdefault(pathlib.Path(reference), target)
+            task_graph.require(first == target)
+            return read(target, source[digest], field)
+
+        contract("loop_spec", "spec_sha256")
+        manifest = loop_yaml.parse_graph_yaml(contract("task_manifest", "task_manifest_sha256"))
+        task_graph.require(len(manifest["tasks"]) <= 10_000)
+        definitions = loop_yaml.manifest_definitions(manifest, expected_objective_id=ledger["objective_id"])
+        task_graph.require(sum(len(t["dependencies"]) for t in definitions.values()) <= 100_000)
+        task_graph.require(not loop_yaml.semantic_audit(doc, definitions))
+        result = task_graph.project(doc, manifest, definitions, args.operation,
+                                    args.task, _trusted_current_time())
+        result["ledger_sha256"] = bindings[path][-1]
+        result["manifest_sha256"] = source["task_manifest_sha256"]
+        buffer = io.StringIO()
+        for chunk in json.JSONEncoder(sort_keys=True, ensure_ascii=True, indent=2).iterencode(result):
+            task_graph.require(buffer.tell() + len(chunk) <= 8 * 1024 * 1024)
+            buffer.write(chunk)
+        text = buffer.getvalue()
+        for reference, target in resolved.items():
+            task_graph.require(select(reference) == target)
+        for target, previous in bindings.items():
+            _, current = _bound_contract_bytes(target, root, previous[-1], "graph input")
+            task_graph.require(current == previous)
+        _verify_git_source(path, doc, root)
+    except (OSError, ValueError, RuntimeError, KeyError, IndexError, TypeError,
+            AttributeError, OverflowError, RecursionError, subprocess.SubprocessError):
+        render({"status": "invalid", "error": "check graph input, repository binding and replay"})
+        return 2
+    if args.format == "markdown":
+        print("### Task graph (advisory)\n\n```json\n" + text + "\n```")
+    else:
+        print(text)
+    return 0
 
 
 def command_validate(path: pathlib.Path) -> int:
@@ -1840,6 +1940,12 @@ def main(argv: list[str] | None = None) -> int:
     migrate.add_argument("--manifest", type=pathlib.Path)
     migrate.add_argument("--repo-root", type=pathlib.Path)
     audit = subparsers.add_parser("audit")
+    graph = subparsers.add_parser("graph", help="Inspect an audited ledger without dispatch")
+    graph.add_argument("operation", choices=task_graph.OPERATIONS)
+    graph.add_argument("path", type=pathlib.Path)
+    graph.add_argument("task", nargs="?")
+    graph.add_argument("--repo-root", type=pathlib.Path, required=True)
+    graph.add_argument("--format", choices=("json", "markdown"), default="json")
     audit.add_argument("path", type=pathlib.Path)
     audit.add_argument("--manifest", type=pathlib.Path)
     audit.add_argument("--repo-root", type=pathlib.Path)
@@ -1870,6 +1976,8 @@ def main(argv: list[str] | None = None) -> int:
             return command_validate(args.path)
         if args.command == "status":
             return command_status(args.path)
+        if args.command == "graph":
+            return command_graph(args)
         if args.command == "audit":
             return command_audit(args.path, args.manifest, args.repo_root)
         if args.command == "migrate-v1":

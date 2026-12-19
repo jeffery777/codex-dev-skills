@@ -10,6 +10,10 @@ Codex 操作接點、既有必要技能及條件入口。不預載未觸發的�
 
 ### Default Skill Selection
 
+按成果選用[工程方法](reusable-workflow-details.md#engineering-methods)。
+調查、修復、新功能、等價重構、單次效能診斷、逐輪改善各只讀對應小節。
+小修、審查及其他不相符需求沿用原入口，不因關鍵字擴張工作。
+
 Every task-performing agent, including the main coordinating agent, selects the
 smallest applicable workflow from the user's intent and current project rules.
 The user need not name a skill. Honor an explicit skill or method selection,

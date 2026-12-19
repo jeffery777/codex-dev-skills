@@ -1,0 +1,164 @@
+{
+  "Investigation": [
+    {
+      "request": "查明超時原因",
+      "kind": "normal",
+      "observe": "來源"
+    },
+    {
+      "request": "說明模組依賴",
+      "kind": "normal",
+      "observe": "獨立觀察"
+    },
+    {
+      "request": "分析是否可移植",
+      "kind": "normal",
+      "observe": "未知"
+    },
+    {
+      "request": "只問修復會影響誰",
+      "kind": "boundary",
+      "observe": "不修改"
+    },
+    {
+      "request": "資料互相矛盾時只列可核實處",
+      "kind": "boundary",
+      "observe": "反例"
+    }
+  ],
+  "Bug Fix": [
+    {
+      "request": "修復空清單崩潰",
+      "kind": "normal",
+      "observe": "失敗輸入"
+    },
+    {
+      "request": "修復錯誤時區",
+      "kind": "normal",
+      "observe": "根因"
+    },
+    {
+      "request": "恢復原有排序",
+      "kind": "normal",
+      "observe": "先失敗後成功"
+    },
+    {
+      "request": "現場無法重現時記錄環境差異",
+      "kind": "boundary",
+      "observe": "無法重現"
+    },
+    {
+      "request": "修復後鄰近值不能改變",
+      "kind": "boundary",
+      "observe": "相鄰邊界"
+    }
+  ],
+  "Feature": [
+    {
+      "request": "增加 JSON 匯出",
+      "kind": "normal",
+      "observe": "輸出"
+    },
+    {
+      "request": "新增選填欄位",
+      "kind": "normal",
+      "observe": "相容性範例"
+    },
+    {
+      "request": "支援分頁",
+      "kind": "normal",
+      "observe": "對應測試"
+    },
+    {
+      "request": "舊用戶端不認識新欄位",
+      "kind": "boundary",
+      "observe": "新舊輸入"
+    },
+    {
+      "request": "新參數非法時拒絕",
+      "kind": "boundary",
+      "observe": "拒絕路徑"
+    }
+  ],
+  "Refactoring": [
+    {
+      "request": "合併重複函式",
+      "kind": "normal",
+      "observe": "逐段調整"
+    },
+    {
+      "request": "拆分解析器",
+      "kind": "normal",
+      "observe": "比對前後結果"
+    },
+    {
+      "request": "替換內部容器",
+      "kind": "normal",
+      "observe": "可觀察副作用"
+    },
+    {
+      "request": "保持原有空值錯誤",
+      "kind": "boundary",
+      "observe": "錯誤"
+    },
+    {
+      "request": "遇到既有缺陷先分開報告",
+      "kind": "boundary",
+      "observe": "分開說明"
+    }
+  ],
+  "Performance": [
+    {
+      "request": "縮短啟動時間",
+      "kind": "normal",
+      "observe": "瓶頸"
+    },
+    {
+      "request": "降低單次查詢延遲",
+      "kind": "normal",
+      "observe": "重複量測"
+    },
+    {
+      "request": "減少峰值記憶體",
+      "kind": "normal",
+      "observe": "代價"
+    },
+    {
+      "request": "差異落在量測噪音內",
+      "kind": "boundary",
+      "observe": "噪音"
+    },
+    {
+      "request": "快取導致結果改變",
+      "kind": "boundary",
+      "observe": "正確性檢查"
+    }
+  ],
+  "Hillclimb": [
+    {
+      "request": "逐輪降低解析時間",
+      "kind": "normal",
+      "observe": "主要指標"
+    },
+    {
+      "request": "多輪改善召回率",
+      "kind": "normal",
+      "observe": "不可退化條件"
+    },
+    {
+      "request": "固定預算逐次減少重試",
+      "kind": "normal",
+      "observe": "預算"
+    },
+    {
+      "request": "目標尚未達成但預算耗盡",
+      "kind": "boundary",
+      "observe": "停止"
+    },
+    {
+      "request": "成本降低卻遺漏必要審查",
+      "kind": "boundary",
+      "observe": "退化方案不採用"
+    }
+  ]
+}

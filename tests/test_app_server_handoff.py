@@ -50,6 +50,26 @@ class AppServerHandoffTests(unittest.TestCase):
         state = json.loads(self.store.read_text())
         return [x for x in state["calls"] if x["method"] == method]
 
+    def test_request_limits_before_start_and_bounded_turn_count(self):
+        request = copy.deepcopy(self.request)
+        request.pop("prompt")
+        for updates, reason in (
+            ({"prompts": ["read"] * 9}, "invalid_prompts"),
+            ({"prompts": ["測" * 21846]}, "invalid_prompts"),
+            ({"prompts": ["read"], "timeout_seconds": 1801}, "invalid_timeout"),
+            ({"prompts": ["read"], "timeout_seconds": 4}, "invalid_timeout"),
+        ):
+            with self.subTest(reason=reason):
+                result = MODULE.execute({**request, **updates})
+                self.assertEqual("blocked", result["status"])
+                self.assertEqual(reason, result["failure_class"])
+                self.assertFalse(self.store.exists())
+        result = MODULE.execute({**request, "prompts": ["read"] * 8, "timeout_seconds": 30})
+        self.assertEqual("completed", result["status"])
+        self.assertEqual(1, len(self.calls("initialize")))
+        self.assertEqual(8, len(self.calls("turn/start")))
+        self.assertEqual(8, len(result["results"]))
+
     def test_start_and_same_connection_turns_read_back_results(self):
         r = copy.deepcopy(self.request)
         r.pop("prompt")
