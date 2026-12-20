@@ -85437,7 +85437,7 @@
     },
     {
       "catalog_sha256": "e816f2507401ff051adcfff5f43cebb1281c19484f871172ea2027eb755bb64e",
-      "reviewed_revision": "04a8ca24dee9a497ef7b5bf9cfeeb2885ede2734",
+      "reviewed_revision": "52c62d6fa0fa6a121b5e210c21257808651e6d89",
       "version": "0.49.0",
       "core": {
         "repository": "jeffery777/engineering-workflow-core",
@@ -86609,7 +86609,7 @@
                   "executable": false
                 },
                 "references/task-coordination.md": {
-                  "sha256": "1933e8d97067128ccce451b9043fd525f4e7797039de3872fc6e7dda9c1f60dd",
+                  "sha256": "c264141de1022e55de419dd36023c3a9ab2b7edf57e0d781a69702dcbb302243",
                   "executable": false
                 },
                 "requirements.txt": {
@@ -86641,7 +86641,7 @@
                   "executable": false
                 },
                 "scripts/evidence_graph.py": {
-                  "sha256": "a458968c3d24056381c0ad81d3329683c7a9a3790a15a6e83f43ac28b13c7d99",
+                  "sha256": "46e40e902768fe9f6d391a884e74d2983af2b90f4cafc2d5f681ad0b1e43f73d",
                   "executable": false
                 },
                 "scripts/evidence_query.py": {
@@ -86697,7 +86697,7 @@
                   "executable": false
                 },
                 "scripts/loopctl.py": {
-                  "sha256": "af99ba65156caca345132a7c4861904a733cf056a2eb848eec1eb9e9f64120dd",
+                  "sha256": "5b941c3e43fecc55a639f16e0ed43a172782b86855b925f9b94a22f71cfd0731",
                   "executable": false
                 },
                 "scripts/memory_audit.py": {
@@ -86845,7 +86845,7 @@
                   "executable": false
                 },
                 "scripts/task_coordination.py": {
-                  "sha256": "ce5c38b54048e25c14a5eafaf839d1f62cd26c6142de7aacb9bac6b24d4dc74f",
+                  "sha256": "aefccb7d9a55347c3ce99b9659cbc9994f5ae7b92459f322fbc595e779673e43",
                   "executable": false
                 },
                 "scripts/task_graph.py": {
