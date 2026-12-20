@@ -841,6 +841,36 @@ exec "''' + real + '''" "$@"
                 self.assertEqual(entry["catalog_sha256"], receipt["source"]["catalog_sha256"])
                 inventory.check_payload(receipt["artifacts"], self.roots)
 
+    def test_v0490_coordination_and_source(self):
+        revision = "a8052491c7137236cccea7db6a213038a7f897df"
+        # Compare published history to the PR base, before the first candidate mapping.
+        baseline = "ba6e519787e12a8c7dbe0118b5acbe5864d10446"
+        prior = json.loads(subprocess.check_output(
+            ["git", "-C", str(ROOT), "show", f"{baseline}:installer/source-catalogs.json"]))
+        self.assertEqual(44, len(prior["catalogs"]))
+        self.assertEqual(prior["catalogs"], REGISTRY["catalogs"][:44])
+        entry = REGISTRY["catalogs"][44]
+        self.assertEqual("0.49.0", entry["version"])
+        self.assertEqual(revision, entry["reviewed_revision"])
+        self.assertEqual(prior["catalogs"][-1]["core"], entry["core"])
+        self.assertEqual(6, len(entry["groups"]))
+        source = self.fixed_source(revision)
+        self.assertEqual(entry, inventory.load_source(source, REGISTRY["catalogs"])[0])
+        for resource in ("scripts/task_coordination.py", "scripts/loopctl.py",
+                         "references/task-coordination.md", "SKILL.md"):
+            path = f"skills/loop-engineering/{resource}"
+            self.assertEqual((source / path).read_bytes(),
+                             (source / "plugin/codex-dev-skills" / path).read_bytes())
+
+    def test_v0490_roundtrip_from_v0480(self):
+        self.assert_release_roundtrip(REGISTRY["catalogs"][43], REGISTRY["catalogs"][44], "0.48.0")
+
+    def test_v0490_receipt_failure_restores_v0480(self):
+        self.assert_receipt_fault_restores_tree(
+            "0.48.0", REGISTRY["catalogs"][43]["reviewed_revision"],
+            target_revision=REGISTRY["catalogs"][44]["reviewed_revision"],
+        )
+
     def test_v0480_evidence_graph_and_source(self):
         revision = "63d3cafa67aafd940d62386f02d2775245976f70"
         # Compare published history to the PR base, before the first candidate mapping.

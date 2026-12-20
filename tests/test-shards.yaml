@@ -29,6 +29,7 @@ shards:
       - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_v0461_roundtrip_from_v0460
       - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_v0470_roundtrip_from_v0461
       - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_v0480_roundtrip_from_v0470
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_v0490_roundtrip_from_v0480
       - tests.test_eval_context_continuity
       - tests.test_eval_agent_routing
       - tests.test_memory_governance_core
@@ -62,6 +63,7 @@ shards:
       - tests.test_publication_data
       - tests.test_loop_state_roadmap_docs
       - tests.test_loopctl
+      - tests.test_task_coordination
       - tests.test_task_graph
       - tests.test_evidence_graph
       - tests.test_qualificationctl
@@ -93,6 +95,7 @@ shards:
       - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_v0461_policy_and_source
       - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_v0470_graph_and_source
       - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_v0480_evidence_graph_and_source
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_v0490_coordination_and_source
       - tests.test_eval_memory_operation
       - tests.test_memory_m0_contract_docs
       - tests.test_memoryctl
@@ -246,6 +249,7 @@ shards:
       - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_v0461_receipt_failure_restores_v0460
       - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_v0470_receipt_failure_restores_v0461
       - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_v0480_receipt_failure_restores_v0470
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_v0490_receipt_failure_restores_v0480
       - tests.test_eval_memory_qualification
       - tests.test_operationctl
       - tests.test_candidate_evaluation
