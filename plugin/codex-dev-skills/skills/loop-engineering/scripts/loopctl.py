@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
 import copy
 import datetime as dt
 import hashlib
@@ -16,6 +17,9 @@ import subprocess
 import sys
 import tempfile
 from typing import Any
+
+if __name__ == "__main__":
+    sys.dont_write_bytecode = True
 
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
@@ -727,7 +731,8 @@ def command_graph(args: argparse.Namespace) -> int:
             import task_coordination as coordination
             snapshot = pathlib.Path(os.path.abspath(args.snapshot))
             coordination.eg.sha(args.snapshot_sha256)
-            frame = coordination.eg.decode(read(snapshot, args.snapshot_sha256, "snapshot"))
+            frame = coordination.eg.decode(read(snapshot, args.snapshot_sha256, "snapshot"),
+                                           native_root="evidence")
             result = coordination.compare(frame, doc, manifest, definitions, result,
                                           args.protected_history_sha256, _trusted_current_time())
         buffer = io.StringIO()
@@ -750,7 +755,8 @@ def command_graph(args: argparse.Namespace) -> int:
         render({"status": "invalid", "error": "check graph input, repository binding and replay"})
         return 2
     if args.format == "markdown":
-        print("### Task graph (advisory)\n\n```json\n" + text + "\n```")
+        title = "Task coordination" if getattr(args, "command", None) == "coordinate" else "Task graph"
+        print(f"### {title} (advisory)\n\n```json\n" + text + "\n```")
     else:
         print(text)
     return 0
@@ -1990,7 +1996,18 @@ def main(argv: list[str] | None = None) -> int:
     )
     apply_event.add_argument("--authorization-receipt-sha256")
     apply_event.add_argument("--protected-history-sha256")
-    args = parser.parse_args(argv)
+    args_in = sys.argv[1:] if argv is None else argv
+    if args_in[:1] == ["coordinate"]:
+        try:
+            with contextlib.redirect_stderr(io.StringIO()):
+                args = parser.parse_args(args_in)
+        except SystemExit as exc:
+            if exc.code == 0:
+                return 0
+            render({"status": "invalid", "error": "check coordinate arguments"})
+            return 2
+    else:
+        args = parser.parse_args(args_in)
     try:
         if args.command == "validate":
             return command_validate(args.path)

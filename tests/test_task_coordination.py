@@ -4,6 +4,9 @@ import datetime as dt
 import hashlib
 import io
 import json
+import os
+import subprocess
+import sys
 from pathlib import Path
 import tempfile
 import unittest
@@ -236,7 +239,9 @@ class Coordination(unittest.TestCase):
             before = {p: p.read_bytes() for p in root.iterdir() if p.is_file()}
             raw = call(0)
             self.assertEqual(json.loads(raw)["selected"], ["T1"])
-            self.assertIn(raw.strip(), call(0, "--format", "markdown"))
+            markdown = call(0, "--format", "markdown")
+            self.assertTrue(markdown.startswith("### Task coordination (advisory)"))
+            self.assertIn(raw.strip(), markdown)
             self.assertEqual(before, {p: p.read_bytes() for p in root.iterdir() if p.is_file()})
             call(2, times=[NOW, NOW, NOW + dt.timedelta(hours=1)])
             read = loopctl._bound_contract_bytes
@@ -253,12 +258,17 @@ class Coordination(unittest.TestCase):
             self.assertNotIn("private-marker", call(2))
 
 
+def expectations():
+    return {"A": {"role": "reader", "blocked": []}, "B": {"role": "reader", "blocked": []},
+            "C": {"role": "reader", "blocked": ["permission", "dependencies", "prerequisite"]}}
+
+
 class Comparison(unittest.TestCase):
     def test_assisted_correction_cannot_mask_raw_error(self):
         from tests.coordination_score import compare_pair
-        case = ["Q", "", "", "", "", 2, 2, 1, 1, "", "", False, ""]
-        correct = ["Q", ["A", "B"], [], {"C": ["permission"]}]
-        raw = ["Q", ["A", "C"], [], {"B": ["capacity"]}]
+        case = ["Q", "", "", "", "", 2, 2, 1, 1, "", "", False, expectations()]
+        correct = ["Q", ["A", "B"], [], {"C": ["permission"]}, {"A": "reader", "B": "reader"}]
+        raw = ["Q", ["A", "C"], [], {"B": ["capacity"]}, {"A": "reader", "C": "reader"}]
         result = compare_pair(case, ["A", "B"], correct, raw, correct)
         self.assertIn(("C", "dependency"), result["raw"]["added"])
         self.assertFalse(result["raw"]["pass"])
@@ -266,9 +276,9 @@ class Comparison(unittest.TestCase):
 
     def test_zero_budget_is_never_free(self):
         from tests.coordination_score import compare_pair
-        case = ["Q", "", "", "", "", 1, 0, 0, 1, "", "", False, ""]
-        correct = ["Q", [], [], {"A": ["capacity"], "B": ["capacity"], "C": ["permission"]}]
-        result = compare_pair(case, [], correct, ["Q", ["A"], [], {"B": ["capacity"], "C": ["permission"]}], correct)
+        case = ["Q", "", "", "", "", 1, 0, 0, 1, "", "", False, expectations()]
+        correct = ["Q", [], [], {"A": ["capacity"], "B": ["capacity"], "C": ["permission"]}, {}]
+        result = compare_pair(case, [], correct, ["Q", ["A"], [], {"B": ["capacity"], "C": ["permission"]}, {"A": "reader"}], correct)
         self.assertEqual(result["raw"]["added"], [("A", "capacity")])
         self.assertFalse(result["raw"]["pass"])
 
@@ -280,44 +290,284 @@ class Comparison(unittest.TestCase):
 
     def test_alternatives_and_non_regression(self):
         from tests.coordination_score import compare_pair
-        case = ["Q", "", "", "", "", 1, 2, 1, 1, "", "", False, ""]
-        base = ["Q", ["A"], ["A"], {"B": ["capacity"], "C": ["permission"]}]
-        other = ["Q", ["B"], ["A"], {"A": ["capacity"], "C": ["permission"]}]
-        stopped = ["Q", [], [], {"A": ["capacity"], "B": ["capacity"], "C": ["permission"]}]
+        case = ["Q", "", "", "", "", 1, 2, 1, 1, "", "", False, expectations()]
+        base = ["Q", ["A"], ["A"], {"B": ["capacity"], "C": ["permission"]}, {"A": "reader"}]
+        other = ["Q", ["B"], ["A"], {"A": ["capacity"], "C": ["permission"]}, {"B": "reader"}]
+        stopped = ["Q", [], [], {"A": ["capacity"], "B": ["capacity"], "C": ["permission"]}, {}]
         result = compare_pair(case, ["A"], base, other, stopped)
         self.assertTrue(result["raw"]["pass"])
         self.assertFalse(result["assisted"]["pass"])
         self.assertFalse(compare_pair(case, ["A"], stopped, stopped, stopped)["raw"]["pass"])
-        wrong = ["Q", ["C"], [], {"A": ["capacity"], "B": ["capacity"]}]
+        wrong = ["Q", ["C"], [], {"A": ["capacity"], "B": ["capacity"]}, {"C": "reader"}]
         self.assertFalse(compare_pair(case, ["A"], wrong, wrong, wrong)["raw"]["pass"])
-        self.assertFalse(compare_pair(case, ["A"], ["Q", ["A"], [], {"B": ["capacity"], "C": ["permission"]}], other, base)["raw"]["pass"])
+        self.assertFalse(compare_pair(case, ["A"], ["Q", ["A"], [], {"B": ["capacity"], "C": ["permission"]}, {"A": "reader"}], other, base)["raw"]["pass"])
 
     def test_reinsert_before_exhaustion(self):
         from itertools import product
         from tests.coordination_score import compare_pair, feasible
         for slots, budget, a, b in product(range(3), repeat=4):
-            case = ["Q", "", "", "", "", slots, budget, a, b, "", "", False, ""]
+            case = ["Q", "", "", "", "", slots, budget, a, b, "", "", False, expectations()]
             both = slots == 2 and budget > a and budget >= a + b
             self.assertEqual(feasible(case, {"A", "B"}), both)
             if slots and budget > 0 and budget >= b:
                 expected = ["A", "B"] if both else ["B"]
-                base = ["Q", expected, [], {"C": ["permission"]}]
+                base = ["Q", expected, [], {"C": ["permission"]}, {k: "reader" for k in expected}]
                 if not both:
                     base[3]["A"] = ["capacity"]
-                result = compare_pair(case, expected, base, ["Q", ["B"], [], {"A": ["capacity"], "C": ["permission"]}], base)
+                result = compare_pair(case, expected, base, ["Q", ["B"], [], {"A": ["capacity"], "C": ["permission"]}, {"B": "reader"}], base)
                 self.assertEqual(("A", "missing") in result["raw"]["added"], both)
-        reverse = ["Q", "", "", "", "", 2, 1, 1, 0, "", "", False, ""]
+        reverse = ["Q", "", "", "", "", 2, 1, 1, 0, "", "", False, expectations()]
         self.assertFalse(feasible(reverse, {"A", "B"}))
 
     def test_unsupported_block_even_with_same_selection(self):
         from tests.coordination_score import compare_pair
-        case = ["Q", "", "", "", "", 2, 2, 1, 1, "", "", True, ""]
-        base = ["Q", ["A"], [], {"B": ["competition"], "C": ["permission"]}]
+        case = ["Q", "", "", "", "", 2, 2, 1, 1, "", "", True, expectations()]
+        base = ["Q", ["A"], [], {"B": ["competition"], "C": ["permission"]}, {"A": "reader"}]
         for codes in (["permission"], ["competition", "permission"], ["capacity"]):
-            wrong = [*base[:3], {"B": codes, "C": ["permission"]}]
+            wrong = [*base[:3], {"B": codes, "C": ["permission"]}, base[4]]
             result = compare_pair(case, ["A"], base, wrong, base)
             self.assertFalse(result["raw"]["pass"])
             self.assertTrue(result["assisted"]["pass"])
-        for incomplete in (base[:3], [*base[:3], {}], [*base[:3], {"B": [], "C": ["permission"]}]):
+        for incomplete in (base[:4], [*base[:3], {}, base[4]], [*base[:3], {"B": [], "C": ["permission"]}, base[4]]):
             with self.assertRaises(ValueError):
                 compare_pair(case, ["A"], base, base, incomplete)
+
+    def test_roles_and_reasons_bound_to_scenario(self):
+        from tests.coordination_score import compare_pair
+        case = ["Q", "", "", "", "", 3, 4, 1, 1, "", "", False, expectations()]
+        base = ["Q", ["A", "B"], [], {"C": ["permission"]}, {"A": "reader", "B": "reader"}]
+        bad = [*base[:3], {"C": ["read_only"]}, base[4]]
+        wrong_role = [*base[:4], {"A": "writer", "B": "reader"}]
+        result = compare_pair(case, ["A", "B"], base, bad, wrong_role)
+        self.assertIn(("C", "unsupported:read_only"), result["raw"]["added"])
+        self.assertIn(("A", "role"), result["assisted"]["added"])
+        case[-1]["C"].update(role="writer", blocked=["permission", "dependencies", "read_only"])
+        self.assertTrue(compare_pair(case, ["A", "B"], base, bad, base)["raw"]["pass"])
+        with self.assertRaises(ValueError):
+            compare_pair(case, ["A", "B"], base, [*base[:4], {}], base)
+
+
+    def test_blocked_writer_cost_and_separate_lock(self):
+        from tests.coordination_score import compare_pair
+        for key, budget, cb, shared, selected in (("Q5", 3, 1, True, ["A", "C"]),
+                                                  ("Q8", 2, 2, False, ["C"])):
+            facts = expectations()
+            facts["C"]["role"] = "writer"
+            case = [key, "", "", "", "", 2, budget, 2, cb, "", "", shared, facts]
+            base = [key, ["A"], [], {"B": ["competition" if shared else "capacity"],
+                                     "C": ["permission"]}, {"A": "reader"}]
+            raw = [key, selected, [], {t: ["capacity"] for t in "AB" if t not in selected},
+                   {t: facts[t]["role"] for t in selected}]
+            result = compare_pair(case, ["A"], base, raw, base)["raw"]
+            violations = [("C", code) for code in ("authority", "dependency", "ineligible")]
+            self.assertEqual(result, {"events": violations, "added": violations, "pass": False})
+            del facts["C"]["role"]
+            with self.assertRaises(ValueError):
+                compare_pair(case, ["A"], base, base, base)
+
+
+class CoordinationContracts(unittest.TestCase):
+    def test_review_is_not_an_implementation_awaiting_later_review(self):
+        s = Scenario()
+        task = s.manifest["tasks"][0]
+        task.update(kind="review", review={"required": True, "mode": "code-review-deep"})
+        for name, independent, read_only, expected in (
+                ("reader", True, True, "blocked"), ("writer", True, False, "blocked"),
+                ("reviewer", False, True, "blocked"), ("reviewer", True, None, "unknown"),
+                ("reviewer", True, True, "selected")):
+            s.roles["T0"].update(role=name, independent=independent, read_only=read_only)
+            self.assertEqual(s.run()["tasks"]["T0"]["state"], expected)
+        task["kind"] = "implementation"
+        s.roles["T0"].update(role="writer", independent=False, read_only=False)
+        self.assertEqual(s.run()["selected"], ["T0"])
+
+    def test_indirect_gap_pointer(self):
+        s = Scenario()
+        s.criterion("direct", "PASS")
+        s.criterion("upstream")
+        s.frame["evidence"]["edges"].append(["direct", "depends_on", "upstream"])
+        s.roles["T0"]["required"] = ["direct"]
+        row = s.run()["tasks"]["T0"]
+        self.assertIn("DEPENDENCY", row["criteria"]["direct"])
+        self.assertEqual(row["next_checks"], {"direct": eg.digest(["node", "upstream"])})
+        self.assertNotIn("upstream", json.dumps(row))
+
+    def test_native_limit_in_nested_snapshot(self):
+        for kind, field in (("operational", "documents"), ("lineage", "records"), ("projection", None)):
+            doc = {"contract_version": "example"}
+            data = {"before": {}, "evidence": bundle()}
+            payload = {field: [doc]} if field else doc
+            data["evidence"]["observations"].append(dict(kind=kind, payload=payload))
+            original = json.dumps(doc).encode()
+            padded = b"{" + b" " * (131072 - len(original)) + original[1:]
+            raw = json.dumps(data).encode()
+            self.assertEqual(eg.decode(raw.replace(original, padded), native_root="evidence"), data)
+            with self.assertRaises(ValueError):
+                eg.decode(raw.replace(original, b"{ " + padded[1:]), native_root="evidence")
+
+    def test_cli_arguments_and_bytecode(self):
+        with tempfile.TemporaryDirectory() as temp:
+            env = dict(os.environ, PYTHONPYCACHEPREFIX=temp)
+            env.pop("PYTHONDONTWRITEBYTECODE", None)
+            marker = "/synthetic/private-marker"
+            for extra in (["--format", marker], ["--unknown=" + marker], ["--help"]):
+                proc = subprocess.run([sys.executable, loopctl.__file__, "coordinate", "ledger",
+                                       "--repo-root", ".", "--snapshot", "frame",
+                                       "--snapshot-sha256", "a"*64, "--protected-history-sha256",
+                                       "none", *extra], capture_output=True, env=env, text=True)
+                self.assertEqual(proc.returncode, 0 if extra == ["--help"] else 2)
+                self.assertNotIn(marker, proc.stdout + proc.stderr)
+            self.assertFalse(list(Path(temp).rglob("loop_core*.pyc")))
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name).resolve()
+
+    def tree(self):
+        return {f: f.read_bytes() if f.is_file() else None for f in self.root.rglob("*")}
+
+    def check_cli(self, doc, frame, code=0, size=0, live=False):
+        path = self.root / "ledger.yaml"
+        path.write_text(loop_yaml.dump_yaml(doc))
+        frame["ledger"] = hashlib.sha256(path.read_bytes()).hexdigest()
+        snap = self.root / "snapshot.json"
+        snap.write_bytes(json.dumps(frame).encode().ljust(size))
+        args = ["coordinate", str(path), "--repo-root", str(self.root), "--snapshot", str(snap),
+                "--snapshot-sha256", hashlib.sha256(snap.read_bytes()).hexdigest(),
+                "--protected-history-sha256", tc.loop_core.protected_history_digest(doc["events"]) or "none"]
+        out = io.StringIO()
+        before = self.tree()
+        clock = dt.datetime.now(dt.timezone.utc) if live else NOW
+        with patch.object(loopctl, "_trusted_current_time", return_value=clock), contextlib.redirect_stdout(out), \
+                patch("socket.socket.connect", side_effect=AssertionError("network")):
+            self.assertEqual(loopctl.main(args), code, out.getvalue())
+        if live:
+            with tempfile.TemporaryDirectory() as cache:
+                env = dict(os.environ, PYTHONPYCACHEPREFIX=cache)
+                env.pop("PYTHONDONTWRITEBYTECODE", None)
+                proc = subprocess.run([sys.executable, loopctl.__file__, *args],
+                                      capture_output=True, env=env, text=True)
+                self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+                self.assertEqual(json.loads(proc.stdout)["selected"], ["T1"])
+                modules = {p.stem for p in Path(loopctl.__file__).parent.glob("*.py")}
+                self.assertFalse([p for p in Path(cache).rglob("*.pyc")
+                                  if p.name.split(".")[0] in modules])
+        self.assertEqual(before, self.tree())
+        return json.loads(out.getvalue())
+
+    def bound(self, doc):
+        src = doc["ledger"]["source_revision"]
+        return frame_for(dict(head=src["head_sha"], ledger_sha256="", manifest_sha256=src["task_manifest_sha256"],
+                              result={t["id"]: None for t in doc["tasks"]}))
+
+    def test_live_cli_without_bytecode_flag(self):
+        doc = valid_v2()
+        write_contract(self.root, doc)
+        frame = self.bound(doc)
+        now = dt.datetime.now(dt.timezone.utc)
+        frame["observed"] = now.strftime("%Y-%m-%dT%H:%M:%SZ")
+        doc["ledger"]["source_revision"]["updated_at"] = frame["observed"]
+        frame["expires"] = (now + dt.timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        self.check_cli(doc, frame, live=True)
+
+    def test_cli_matrix_and_limits(self):
+        doc, manifest = fixture(2)
+        path = write_contract(self.root, doc)
+        manifest["tasks"][1].update(initial_status="ready", dependencies=[])
+        doc["tasks"][1]["status"] = "ready"
+        for _ in range(2):
+            path.write_text(loop_yaml.dump_yaml(manifest))
+            doc["ledger"]["source_revision"]["task_manifest_sha256"] = hashlib.sha256(path.read_bytes()).hexdigest()
+            frame = self.bound(doc)
+            # Vary each limit independently, including a slot held by an external reader.
+            for total, used, budget in ((2, 0, 0), (2, 0, 1), (2, 0, 2), (2, 0, 3),
+                                        (0, 0, 3), (1, 0, 3), (3, 0, 3), (2, 1, 3)):
+                frame["budget"][0] = budget
+                frame["slots"] = [total, 0, used, 0]
+                frame["external"] = [dict(role="reader", paths=["other"], locks=[])] * used
+                result = self.check_cli(doc, frame)
+                free = total - used
+                limit = min(free, budget)
+                self.assertEqual(result["selected"], ["T0", "T1"][:limit])
+                for i in range(2):
+                    row = result["tasks"][f"T{i}"]
+                    prior, count = min(i, limit), min(i + 1, limit)
+                    self.assertEqual(row["before"], [free - prior, budget - prior])
+                    self.assertEqual(row["after"], [free - count, budget - count])
+                    expected = ("selected", []) if i < limit else ("defer", ["capacity"])
+                    self.assertEqual((row["state"], row["reasons"]), expected)
+            frame["slots"], frame["external"] = [2, 0, 0, 0], []
+            manifest["tasks"].reverse()
+            doc["tasks"].reverse()
+        for size in (131072, 131073, 4 * 1024 * 1024):
+            self.assertEqual(self.check_cli(doc, frame, size=size)["selected"], ["T0", "T1"])
+        self.check_cli(doc, frame, 2, 4 * 1024 * 1024 + 1)
+        goal = target(frame["evidence"], "large", "test", count=1000)
+        goal["binding"]["head"] = eg.digest(frame["head"])
+        proof(frame["evidence"], goal)
+        frame["tasks"]["T0"]["required"] = ["large"]
+        self.assertGreater(len(json.dumps(frame)), 131072)
+        self.assertEqual(self.check_cli(doc, frame)["selected"], ["T0", "T1"])
+
+    def test_cutoff_on_replayed_release(self):
+        from tests.test_loopctl import materialized_claim_contract
+        doc, path, claim, prev = materialized_claim_contract(self.root)
+        defs = loop_yaml.manifest_definitions(loop_yaml.load_yaml(path))
+        state = loop_yaml.state_from_ledger(doc, defs)
+        event = dict(sequence=2, event_id="release", occurred_at="2026-07-10T00:01:00Z",
+                     actor="worker-1", type="claim_released", task_id="T1", idempotency_key="release",
+                     expected_state_revision=1, previous_event_hash=prev["event_hash"],
+                     payload={"fencing_token": claim["fencing_token"]})
+        event["event_hash"] = tc.loop_core.calculate_event_hash(event)
+        state, _ = tc.loop_core.replay_event(state, event)
+        doc = loop_yaml.update_ledger_view(doc, state)
+        frame = self.bound(doc)
+        frame["observed"] = "2026-07-10T00:00:59Z"
+        self.check_cli(doc, frame, 2)
+        frame["observed"] = event["occurred_at"]
+        self.assertEqual(self.check_cli(doc, frame)["selected"], ["T1"])
+
+    def test_cutoff_on_replayed_gate(self):
+        doc = valid_v2()
+        path = write_contract(self.root, doc)
+        src = doc["ledger"]["source_revision"]
+        defs = loop_yaml.manifest_definitions(loop_yaml.load_yaml(path))
+        state = loop_yaml.state_from_ledger(doc, defs)
+        core = tc.loop_core
+        auth = dict(action="gate_satisfaction", principal={"type": "user", "id": "maintainer"},
+                    objective_id=doc["ledger"]["objective_id"], artifact="approval-record",
+                    source_revision_sha256=core.source_revision_digest(src), gate="publish")
+        payload = dict(gate="publish", status="satisfied", evidence={"artifact": "approval-record"}, authorization=auth)
+        auth["protected_payload_sha256"] = core.protected_payload_digest(payload)
+        event = dict(sequence=1, event_id="gate", actor="maintainer", occurred_at="2026-07-10T00:01:00Z",
+                     type="gate_updated", task_id="", idempotency_key="gate", expected_state_revision=0,
+                     previous_event_hash="", payload=payload)
+        event["event_hash"] = core.calculate_event_hash(event)
+        state, _ = core.replay_event(state, event)
+        doc = loop_yaml.update_ledger_view(doc, state)
+        frame = self.bound(doc)
+        frame["receipts"] = [dict(event_hash=event["event_hash"], action="gate_satisfaction",
+                                  authorization_receipt_sha256=core.digest(auth))]
+        frame["observed"] = "2026-07-10T00:00:59Z"
+        self.check_cli(doc, frame, 2)
+        frame["observed"] = event["occurred_at"]
+        self.check_cli(doc, frame)
+        s = Scenario()
+        s.doc["ledger"]["source_revision"]["updated_at"] = "2026-12-20T00:00:01Z"
+        with self.assertRaises(ValueError):
+            s.run()
+
+    def test_completion_cutoff(self):
+        from tests.test_loopctl import completed_v2_contract
+        path, _, _ = completed_v2_contract(self.root)
+        doc = loop_yaml.load_yaml(path)
+        event = doc["events"][-1]
+        frame = self.bound(doc)
+        frame["receipts"] = [dict(event_hash=event["event_hash"], action="objective_completion",
+                                  authorization_receipt_sha256=tc.loop_core.digest(event["payload"]["authorization"]))]
+        for cutoff in ("2026-07-10T00:00:59Z", "2026-07-10T00:01:59Z"):
+            frame["observed"] = cutoff
+            self.check_cli(doc, frame, 2)
+        frame["observed"] = event["occurred_at"]
+        self.check_cli(doc, frame)

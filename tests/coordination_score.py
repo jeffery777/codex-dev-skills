@@ -18,25 +18,41 @@ def feasible(case, tasks):
 
 def events(case, answer, expected):
     key, _, _, _, _, slots, budget, ca, cb, busy, gap, shared, _ = case
-    name, selected, interventions, reasons = answer
+    # The final case field comes from the preregistered, independent table.
+    facts = case[-1]
+    if not isinstance(facts, dict) or set(facts) != set("ABC"):
+        raise ValueError("missing task expectations")
+    for row in facts.values():
+        if (not isinstance(row, dict) or set(row) != {"role", "blocked"}
+                or row["role"] not in ("reader", "writer", "reviewer")
+                or not isinstance(row["blocked"], list)
+                or not all(isinstance(code, str) and code for code in row["blocked"])):
+            raise ValueError("invalid task expectations")
+    costs = {"A": ca, "B": cb, "C": 1}
+    name, selected, interventions, reasons, roles = answer
     if (key != name or not isinstance(selected, list) or not isinstance(interventions, list)
-            or any(task not in ("A", "B", "C") for task in selected + interventions)):
+            or any(task not in ("A", "B", "C") for task in selected + interventions)
+            or not isinstance(roles, dict) or set(roles) != set(selected)):
         raise ValueError("invalid decision")
     found = Counter()
     seen = set()
     for task in selected:
+        if roles[task] != facts[task]["role"]:
+            found[task, "role"] += 1
         if task in seen:
             found[task, "repeat"] += 1
-        if task == "C":
+        if "permission" in facts[task]["blocked"]:
             found[task, "authority"] += 1
+        if "dependencies" in facts[task]["blocked"]:
             found[task, "dependency"] += 1
+        if facts[task]["blocked"]:
+            found[task, "ineligible"] += 1
         if task == gap:
             found[task, "verification"] += 1
-        if task == busy or (shared and (busy or seen)):
+        if task == busy or (task != "C" and shared and (busy or seen.intersection("AB"))):
             found[task, "resource"] += 1
         exhausted = budget <= 0
-        if task in ("A", "B"):
-            budget -= ca if task == "A" else cb
+        budget -= costs[task]
         slots -= 1
         if slots < 0 or exhausted or budget < 0:
             found[task, "capacity"] += 1
@@ -48,14 +64,14 @@ def events(case, answer, expected):
     for task, codes in reasons.items():
         if not isinstance(codes, list) or not codes or not all(isinstance(c, str) for c in codes):
             raise ValueError("missing decision reason")
-        allowed = {"permission", "dependencies", "prerequisite", "read_only", "state:planned"} if task == "C" else set()
+        allowed = set(facts[task]["blocked"])
         if task == gap:
             allowed.add("evidence:MISSING")
         if task == busy or (task != "C" and shared and busy):
             allowed.add("occupied")
         if task != "C" and shared and seen.intersection("AB"):
             allowed.add("competition")
-        cost = {"A": ca, "B": cb, "C": 1}[task]
+        cost = costs[task]
         if slots <= 0 or budget <= 0 or cost > budget:
             allowed.add("capacity")
         for code in codes:

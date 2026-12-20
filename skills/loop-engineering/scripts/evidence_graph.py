@@ -126,7 +126,7 @@ def check_native_sizes(raw, objects, data):
                 require(index + 1 - start <= 131072)
 
 
-def decode(raw):
+def decode(raw, *, native_root=None):
     require(len(raw) <= LIMIT)
     try:
         objects = []
@@ -141,7 +141,8 @@ def decode(raw):
     except (ValueError, RecursionError):
         raise Invalid("invalid-json") from None
     if len(raw) > 131072:
-        check_native_sizes(raw, iter(objects), value)
+        require(native_root is None or isinstance(value, dict))
+        check_native_sizes(raw, iter(objects), value if native_root is None else value.get(native_root))
     stack = [(value, 1)]
     while stack:
         obj, depth = stack.pop()

@@ -5,6 +5,7 @@ import re
 import evidence_graph as eg
 from evidence_assessment import assess
 import loop_core
+import loop_yaml
 import task_graph
 
 ACTIVE = {"in_progress", "reviewing"}
@@ -58,17 +59,19 @@ def intersects(left, right):
     return any(x == y or x.startswith(y + "/") or y.startswith(x + "/") for x in a for y in b)
 
 
-def inspect_task(item, node, resources, graph, evidence):
+def inspect_task(item, node, resources, graph, evidence, *, review_task=False):
     eg.exact(item, "role permission qualified available independent read_only aliases locks cost required")
     role = item["role"]
     eg.require(role in ("reader", "writer", "reviewer"))
     blocked, unknown = set(node["reasons"]), set()
+    if review_task and role != "reviewer":
+        blocked.add("review-role")
     for field in ("permission", "qualified", "available", "independent", "read_only", "aliases"):
         value = item[field]
         eg.require(value is None or type(value) is bool)
-        if field == "independent" and role != "reviewer":
+        if field == "independent" and role != "reviewer" and not review_task:
             continue
-        required = not (field == "read_only" and role == "writer")
+        required = not (field == "read_only" and role == "writer" and not review_task)
         if value is not required:
             (unknown if value is None else blocked).add(field)
     if not resources or item["aliases"] is not True:
@@ -77,7 +80,7 @@ def inspect_task(item, node, resources, graph, evidence):
     locks = eg.bounded(item["locks"], 32)
     eg.require(all(isinstance(k, str) and eg.ID.fullmatch(k) for k in locks))
     refs = item["required"]
-    gaps, details = set(), {}
+    gaps, details, next_checks = set(), {}, {}
     if refs is None or (not refs and node["status"] in {"done", "accepted"}):
         gaps.add("missing-list")
     if refs is not None:
@@ -85,9 +88,13 @@ def inspect_task(item, node, resources, graph, evidence):
             eg.require(isinstance(key, str) and eg.ID.fullmatch(key))
             if key not in graph.targets:
                 details[key] = ["missing-target"]
+                next_checks[key] = None
                 gaps.add("missing-target")
             else:
                 details[key] = evidence[key]["causes"]
+                pending = sorted(source for source in graph.inputs[key]
+                                 if evidence[source]["causes"])
+                next_checks[key] = eg.digest(["node", pending[0]]) if pending else None
                 gaps.update(details[key])
         eg.require(len(refs) == len(set(refs)))
     for cause in gaps:
@@ -98,7 +105,8 @@ def inspect_task(item, node, resources, graph, evidence):
     else:
         number(item["cost"])
     return dict(role=role, paths=resources, locks={k.lower() for k in locks},
-                cost=item["cost"], criteria=details, blocked=blocked, unknown=unknown, gaps=gaps)
+                cost=item["cost"], criteria=details, next_checks=next_checks,
+                blocked=blocked, unknown=unknown, gaps=gaps)
 
 
 def compare(frame, doc, manifest, definitions, view, history_sha, now):
@@ -108,7 +116,13 @@ def compare(frame, doc, manifest, definitions, view, history_sha, now):
         eg.sha(frame[field])
     eg.require(frame["head"] == view["head"] and frame["ledger"] == view["ledger_sha256"]
                and frame["manifest"] == view["manifest_sha256"])
-    eg.require(instant(frame["observed"]) <= now < instant(frame["expires"]))
+    observed = instant(frame["observed"])
+    eg.require(observed <= now < instant(frame["expires"]))
+    source_time = loop_yaml._parsed_timestamp(doc["ledger"]["source_revision"]["updated_at"])
+    eg.require(source_time is not None and source_time <= observed)
+    for event in doc["events"]:
+        event_time = loop_yaml._parsed_timestamp(event["occurred_at"])
+        eg.require(event_time is not None and event_time <= observed)
     history(doc["events"], history_sha, frame["receipts"])
     nodes = view["result"]
     eg.require(isinstance(frame["tasks"], dict) and frame["tasks"].keys() == nodes.keys()
@@ -126,7 +140,8 @@ def compare(frame, doc, manifest, definitions, view, history_sha, now):
     for name, node in nodes.items():
         eg.require(eg.ID.fullmatch(name))
         resources = paths(definitions[name], originals[name])
-        row = inspect_task(frame["tasks"][name], node, resources, graph, evidence)
+        row = inspect_task(frame["tasks"][name], node, resources, graph, evidence,
+                           review_task=originals[name].get("kind") == "review")
         rows[name] = row
         if node["owner"] or node["status"] in ACTIVE:
             busy[name] = row
@@ -192,7 +207,8 @@ def compare(frame, doc, manifest, definitions, view, history_sha, now):
             budget -= row["cost"]
         result[name] = dict(state=state, role=row["role"], reasons=sorted(blocked | unknown | later),
                             source="snapshot#/tasks/" + name, references=node["references"],
-                            cost=row["cost"], criteria=row["criteria"], occupied=occupied,
+                            cost=row["cost"], criteria=row["criteria"], next_checks=row["next_checks"],
+                            occupied=occupied,
                             unmet=unmet, competing=competing, before=before, after=[slots, budget])
     return dict(advisory_only=True, authorization_granted=False, parallel_safe=False,
                 runtime_verified=False, selected=selected, tasks=result,
