@@ -37,11 +37,13 @@ python3 -B "$LOOPCTL" recover ledger.yaml --repo-root . \
 - `attempt` 的 data 含 operation 代號、destination、subject、target、intent、content 五個身分及內容摘要，以及 members。成員為排序且不重複的 1～128 個代號。相同操作不得換鍵或跨任務重送。
 - `readback` 沿用同一組欄位，另含原嘗試的事件 ID attempt、receipt、outcome 和 completed。success 列出所有成員，partial 列出累積完成的非空真子集。unknown 傳空陣列並保留之前已確認部分，absent 僅於確認全未生效時傳空陣列。只有 absent 可重新評估相同操作，仍須核對現行授權。
 - 寫入者失聯、逾時或中斷時，`lost`、`timeout` 或 `interrupted` 帶 owner、receipt、原 paths 及 locks，路徑與鎖各最多 32 項。保留新舊占用聯集，在途槽位須含此工作，不能在 external 再重計。範圍不明時保守視為衝突。
-- 依序用 `stopped`、`observed`、`handoff` 核對原寫入者停寫、現況與唯一接手者。各帶同一 owner 和各自 receipt，最後一筆另帶不同的 successor。交接事件不解除現有帳本占用或取得寫入權。原寫入成果已結案、交接完成且無現任 owner 時，歷史交接不要求當前角色仍為 writer，角色變更仍使該成果失效。交接未完成或仍有 owner 時，繼續核實當前寫入者與占用。
+- 依序用 `stopped`、`observed`、`handoff` 核對原寫入者停寫、現況與唯一接手者。各帶同一 owner 和各自 receipt，最後一筆另帶不同的 successor。交接事件不解除現有帳本占用或取得寫入權。交接已完成、當前成果已結案且無現任 owner 時，歷史交接不要求當前角色仍為 writer。移除任務後以同代號重新結案，須依新成果核實原角色。持續結案的同一成果仍不得更換原角色。交接未完成或仍有 owner 時，繼續核實當前寫入者與占用。
 
 ## 判讀
 
 對 done 或 accepted 任務，依原成果及可核實的紀錄重驗角色與資格（qualified）、必要的審查獨立性（independent）及唯讀條件（read_only）。當前角色不同時列出 original-role，不能靠再次交接消除。資格不符、無法確認或角色不一致時列入 invalidated，後繼不能沿用該成果。permission 和 available 表示新派工的現行授權與可用性，單獨變動不撤銷既有成果。原授權及成果有效性仍須由必要證據支持。
+
+逐項比對清冊中的完整任務定義，包括 dod、verification 及優先序。即使選取結果相同，定義有變的任務也列入 affected，並重算該任務及新舊圖的後繼。遇到日期等無法用 JSON 無損表示的 YAML 任務欄位，該任務改用整份清冊摘要比對。完成條件變更後須重新核實原證據能否支持新要求，無法確認時不得沿用通過紀錄。定義摘要只能辨識變動，不能證明證據有效。
 
 tasks 中的 pending_operation 指出已核實的待辦操作鍵，沒有指定時省略。切換或移除該鍵會改變決策摘要，列入 affected，即使相依判定可以沿用。
 

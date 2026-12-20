@@ -340,6 +340,62 @@ class Recovery(unittest.TestCase):
         self.assertIn("EXPIRED", result["tasks"]["T0"]["criteria"]["verified"])
         self.assertEqual(result["recovery"]["recomputed"], ["T0", "T1"])
 
+    def test_reintroduced_closed_task_after_writer_transfer(self):
+        history = events("lost", "stopped", "observed", "handoff")
+        for event in history:
+            event["task"] = "T2"
+
+        def completed(role):
+            s = scenario()
+            s.criterion("verified", "PASS")
+            s.nodes["T2"].update(status="done", reasons=["state:done"])
+            s.roles["T2"].update(role=role, read_only=role != "writer", required=["verified"])
+            s.original_roles = {"T2": role}
+            return s
+
+        old = self.verify(completed("writer"), ["T0", "T1"], history)["checkpoint"]
+        reader = completed("reader")
+        with self.assertRaises(eg.Invalid):
+            run(reader, history, old)
+        removed = self.verify(scenario(2), ["T0", "T1"], history, old)
+        self.assertEqual(removed["removed"], ["T2"])
+        report = self.verify(reader, ["T0", "T1"], history, removed["checkpoint"])
+        self.assertEqual(report["checkpoint"]["original_roles"], {"T2": "reader"})
+        self.assertEqual(report["affected"], ["T2"])
+        self.assertFalse(report["invalidated"])
+        reader.roles["T2"]["qualified"] = False
+        changed = self.verify(reader, ["T0", "T1"], history, report["checkpoint"])
+        self.assertEqual(changed["invalidated"]["T2"]["reasons"], ["qualified"])
+
+    def test_definition_change_without_selection_change(self):
+        for key, value in (("dod", ["different"]), ("verification", ["new check"]), ("priority", 2)):
+            with self.subTest(key=key):
+                s = scenario(4)
+                for i in (1, 2):
+                    s.manifest["tasks"][i].update(dependencies=[f"T{i-1}"], initial_status="planned")
+                old = self.verify(s, ["T0", "T3"])["checkpoint"]
+                s.manifest["tasks"][0][key] = value
+                s.frame["manifest"] = s.view["manifest_sha256"] = eg.digest(s.manifest)
+                s.frame["ledger"] = s.view["ledger_sha256"] = eg.digest([s.doc, s.frame["manifest"]])
+                report = self.verify(s, ["T0", "T3"], before=old)
+                self.assertEqual(report["recomputed"], ["T0", "T1", "T2"])
+                self.assertEqual(report["dependency_reused"], ["T3"])
+                self.assertEqual(report["affected"], ["T0"])
+                self.assertEqual(report["retained"], ["T1", "T2", "T3"])
+                again = self.verify(s, ["T0", "T3"], before=report["checkpoint"])
+                self.assertEqual(again["affected"], [])
+                self.assertEqual(again["reasons"], ["unchanged"])
+
+    def test_yaml_definition_uses_pinned_manifest_when_needed(self):
+        s = scenario()
+        s.manifest["tasks"][0]["date"] = base.dt.date(2026, 12, 20)
+        s.manifest["tasks"][1]["metadata"] = {1: "one"}
+        old = self.verify(s, ["T0", "T1", "T2"])["checkpoint"]
+        s.frame["manifest"] = s.view["manifest_sha256"] = eg.digest("changed")
+        report = self.verify(s, ["T0", "T1", "T2"], before=old)
+        self.assertEqual(report["affected"], ["T0", "T1"])
+        self.assertEqual(report["dependency_reused"], ["T2"])
+
     def test_removed_history(self):
         for steps in (("attempt", "success"), ("lost", "stopped", "observed", "handoff")):
             history = events(*steps)

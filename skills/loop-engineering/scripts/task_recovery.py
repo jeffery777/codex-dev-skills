@@ -153,9 +153,29 @@ def recalculate(old, current):
                              baseline_nodes=len(previous), global_nodes=len(facts))
 
 
-def decisions(report, previous, tasks):
+def definition_digests(originals, manifest_sha):
+    """Bind complete task definitions, including fields omitted from the graph projection."""
+    def json_keys(value):
+        if isinstance(value, dict):
+            return all(isinstance(k, str) and json_keys(v) for k, v in value.items())
+        return not isinstance(value, list) or all(json_keys(v) for v in value)
+
+    result = {}
+    for name, task in originals.items():
+        try:
+            if json_keys(task):
+                result[name] = eg.digest(["task", task])
+                continue
+        except (TypeError, ValueError):
+            pass
+        # YAML dates and non-string mapping keys cannot be bound losslessly as JSON.
+        result[name] = eg.digest(["manifest", manifest_sha])
+    return result
+
+
+def decisions(report, previous, tasks, bindings):
     """Keep dependency work counters separate from observable decision changes."""
-    current = {name: eg.digest(row) for name, row in tasks.items()}
+    current = {name: eg.digest([bindings[name], row]) for name, row in tasks.items()}
     prior = previous["decisions"] if previous else {}
     report["checkpoint"]["decisions"] = current
     report["affected"] = sorted(k for k in prior.keys() | current.keys() if prior.get(k) != current.get(k))
@@ -167,7 +187,7 @@ def validate_roles(roles, names):
     require(all(role in ("reader", "writer", "reviewer") for role in roles.values()))
 
 
-def prepare(packet, frame, nodes, rows, busy, parents, tail, objective, expired):
+def prepare(packet, frame, nodes, rows, busy, parents, tail, objective, expired, bindings):
     eg.exact(packet, "version snapshot before events deadlines pending original_roles")
     require(packet["version"] == VERSION and packet["snapshot"] == eg.digest(frame))
     observed = tc.instant(frame["observed"])
@@ -214,9 +234,8 @@ def prepare(packet, frame, nodes, rows, busy, parents, tail, objective, expired)
             require(task in rows)
             holds[task].add("operation-" + outcome)
     for task, (stage, owner) in workers.items():
-        # A finished transfer is history for an unowned, closed writer result.
-        if stage == "handoff" and (task not in rows or (
-                original.get(task) == "writer" and not nodes[task]["owner"])):
+        # Closed results have their own verified origin, even when an ID is reused.
+        if stage == "handoff" and (task not in rows or (task in closed and not nodes[task]["owner"])):
             continue
         require(task in rows and rows[task]["role"] == "writer")
         if nodes[task]["owner"]:
@@ -248,7 +267,7 @@ def prepare(packet, frame, nodes, rows, busy, parents, tail, objective, expired)
                        or node["status"] not in {"done", "accepted"}
                        or row["gaps"] or set(node["reasons"]) - {"state:done", "state:accepted"})
         facts[name] = dict(parents=parents[name], pending=pending,
-                           signature=eg.digest([frame["tasks"][name], node, sorted(holds[name]),
+                           signature=eg.digest([bindings[name], frame["tasks"][name], node, sorted(holds[name]),
                                                 row["criteria"], sorted(row["paths"] or [])]))
     shared = {k: frame[k] for k in ("head", "diff", "policy", "slots", "budget", "external", "evidence")}
     checkpoint = dict(version=VERSION, repo=frame["repo"], objective=objective, snapshot=packet["snapshot"],

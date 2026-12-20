@@ -157,8 +157,10 @@ def compare(frame, doc, manifest, definitions, view, history_sha, now, *, recove
     unsatisfied = set()
     if recovery is not None:
         import task_recovery
-        unsatisfied, report = task_recovery.prepare(packet, frame, nodes, rows, busy, parents, tail,
-                                                   eg.digest(doc["ledger"]["objective_id"]), expired)
+        bindings = task_recovery.definition_digests(originals, frame["manifest"])
+        unsatisfied, report = task_recovery.prepare(
+            packet, frame, nodes, rows, busy, parents, tail,
+            eg.digest(doc["ledger"]["objective_id"]), expired, bindings)
     else:
         for name in order:
             node, row = nodes[name], rows[name]
@@ -229,7 +231,7 @@ def compare(frame, doc, manifest, definitions, view, history_sha, now, *, recove
     if recovery is not None:
         for name, operation in packet["pending"].items():
             result[name]["pending_operation"] = operation
-        task_recovery.decisions(report, packet["before"], result)
+        task_recovery.decisions(report, packet["before"], result, bindings)
         report["invalidated"] = {
             k: dict(criteria=row["criteria"], reasons=sorted(row["gaps"]))
             for k, row in rows.items() if row["gaps"]
