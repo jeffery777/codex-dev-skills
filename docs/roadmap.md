@@ -2,10 +2,10 @@
 
 ## 從 Loop Engineering 到 Graph Engineering
 
-優先依照[九階段路線與首輪實作計畫](plans/graph-engineering.md)推進 P0～P3。
+首輪依照[九階段路線與首輪實作計畫](plans/graph-engineering.md)推進 P0～P3。
 接手前先核對[能力與比較基準](plans/graph-baseline.md)及各階段的驗收證據。
 P0 補充 S1～S4 安全基準。P3 正式交付前依[操作與驗收清單](plans/graph-baseline.md)逐項核對資料保密、程式與文件、API 與 Agent、安裝與供應鏈。
-P4～P8 保留為後續方向。以下版本與個別議題記錄保留原有脈絡。
+接續依[P4 證據圖實作與驗收計畫](plans/evidence-graph.md)分批驗證。P5～P8 保留為後續方向。以下版本與個別議題記錄保留原有脈絡。
 
 This roadmap is intentionally small and adaptive. `codex-dev-skills` evolves from real project maintenance needs: add or revise skills when repeated work proves that a workflow, policy, template, review primitive, or formal gate adapter should be reusable.
 

@@ -62,6 +62,7 @@ shards:
       - tests.test_loop_state_roadmap_docs
       - tests.test_loopctl
       - tests.test_task_graph
+      - tests.test_evidence_graph
       - tests.test_qualificationctl
       - tests.test_memory_governance_profile_proposal
       - tests.test_native_runtime_contract_docs
