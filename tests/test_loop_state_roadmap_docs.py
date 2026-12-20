@@ -101,6 +101,7 @@ class LoopStateRoadmapDocsTests(unittest.TestCase):
                 "references/context-continuity.md",
                 "references/gitnexus-runtime.md",
                 "references/optional-evidence-memory.md",
+                "references/evidence-graph.md",
             },
         )
         for relative in sorted(references):
@@ -108,7 +109,16 @@ class LoopStateRoadmapDocsTests(unittest.TestCase):
                 path = skill_root / relative
                 self.assertTrue(path.is_file())
                 content = path.read_text(encoding="utf-8")
-                self.assertIn("Read", content)
+                if relative == "references/evidence-graph.md":
+                    # The Traditional Chinese guide states its trigger in the opening sentence.
+                    self.assertIn(f"| Explicit offline evidence graph queries | `{relative}` |", skill)
+                    self.assertTrue(content.startswith("# 唯讀證據圖\n\n使用者明確需要跨版本追溯時，"))
+                    self.assertIn("`python3 -B scripts/evidencectl.py graph coverage bundle.json`", content)
+                    for module in ("evidencectl", "evidence_graph", "evidence_sources",
+                                   "evidence_assessment", "evidence_query"):
+                        self.assertTrue((skill_root / "scripts" / f"{module}.py").is_file())
+                else:
+                    self.assertIn("Read", content)
                 # Check distributed sibling contracts and source fallbacks;
                 # installed template fallbacks are named separately in prose.
                 for link in re.findall(r"`((?:\.\./){3}[^`]+\.md|[a-z-]+-v[01]\.md)`", content):

@@ -4,6 +4,31 @@ Loop engineering in this repository means a bounded, evidence-driven agent workf
 
 The user-facing entrypoint is `loop-engineering`.
 
+## 唯讀證據圖
+
+依[P4 計畫](plans/evidence-graph.md)比對離線證據。[合成範例](plans/evidence-graph-example.json)
+包含來源掃描與新增清冊。從專案根目錄執行下列命令。第一個命令退出 0，
+後兩個退出 3，因為清冊尚無對應收據。資料格式和限制見[操作說明](../skills/loop-engineering/references/evidence-graph.md)。
+
+```sh
+./scripts/project-python skills/loop-engineering/scripts/evidencectl.py graph validate docs/plans/evidence-graph-example.json
+./scripts/project-python skills/loop-engineering/scripts/evidencectl.py graph gaps docs/plans/evidence-graph-example.json
+./scripts/project-python skills/loop-engineering/scripts/evidencectl.py graph explain docs/plans/evidence-graph-example.json source --format markdown
+```
+
+### 證據圖效能
+
+以 Python 3.12.9 執行 `./scripts/project-python scripts/benchmark-evidence-graph.py`。
+合成任務按序依賴前方節點，建圖、相依缺口傳播與單次追溯各預熱一次，量五次取中位毫秒，
+另量 tracemalloc 峰值。基準後沿用 P3 的兩倍加 1 ms、兩倍加 65536 bytes 調查門檻。
+下列兩次程序均在門檻內。限記憶體內的合成圖，不含原生轉接、檔案、收據比對或輸出成本。
+
+| 節點／邊 | 建圖 ms | 判定 ms | 追溯 ms | 基準 → 重測峰值 bytes，依前三欄排序 |
+| --- | --- | --- | --- | --- |
+| 100／500 | 0.778 → 0.773 | 0.169 → 0.175 | 0.033 → 0.037 | 319672／35992／13592 → 319672／35992／13592 |
+| 1000／5000 | 7.516 → 7.887 | 1.805 → 1.678 | 0.451 → 0.410 | 3742244／506200／77968 → 3742244／506200／78000 |
+| 10000／100000 | 194.243 → 219.536 | 23.259 → 25.230 | 6.227 → 6.550 | 41538948／5117416／1169072 → 41538948／5117416／1169072 |
+
 ## 唯讀任務圖
 
 [階段計畫](plans/graph-engineering.md)的 P3 使用既有 V2 帳本、規格與任務清單。

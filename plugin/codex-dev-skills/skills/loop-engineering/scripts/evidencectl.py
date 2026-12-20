@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """Validate Loop Engineering Operational Evidence V0 documents offline."""
 
-from __future__ import annotations
+import sys
+
+if __name__ == "__main__":
+    sys.dont_write_bytecode = True
 
 import argparse
 import json
 import pathlib
-import sys
 
 import operational_evidence as evidence
 
@@ -18,7 +20,7 @@ def _render(value: object, *, stream: object = sys.stdout) -> None:
     )
 
 
-def _args(argv: list[str]) -> argparse.Namespace:
+def _args(argv: "list[str]") -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     subparsers = parser.add_subparsers(dest="command", required=True)
     validate = subparsers.add_parser("validate")
@@ -28,7 +30,11 @@ def _args(argv: list[str]) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
-def main(argv: list[str] | None = None) -> int:
+def main(argv: "list[str] | None" = None) -> int:
+    args_in = sys.argv[1:] if argv is None else argv
+    if args_in[:1] == ["graph"]:
+        from evidence_query import run
+        return run(args_in[1:])
     args = _args(sys.argv[1:] if argv is None else argv)
     try:
         if args.command == "validate":

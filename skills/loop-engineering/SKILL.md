@@ -56,6 +56,7 @@ Paths below are relative to this skill and ship in source/plugin/install copies.
 | Security scan continuation, recovery, or reporting | `references/security-scan-recovery.md` |
 | Task boundary, context-health threshold, context drift, or fresh rollover | `references/context-continuity.md` |
 | Optional GitNexus hook/controller or index identity | `references/gitnexus-runtime.md` |
+| Explicit offline evidence graph queries | `references/evidence-graph.md` |
 | Explicit V2b/V2d/V3-A/V3-B evidence, memory contract, or local pilot use | `references/optional-evidence-memory.md`, then its matching contract reference |
 
 `memory-off` is the default complete path, with zero backend/filesystem touch.
