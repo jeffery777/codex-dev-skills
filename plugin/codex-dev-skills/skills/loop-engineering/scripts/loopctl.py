@@ -720,8 +720,16 @@ def command_graph(args: argparse.Namespace) -> int:
         task_graph.require(not loop_yaml.semantic_audit(doc, definitions))
         result = task_graph.project(doc, manifest, definitions, args.operation,
                                     args.task, _trusted_current_time())
+        initial_view = result.copy()
         result["ledger_sha256"] = bindings[path][-1]
         result["manifest_sha256"] = source["task_manifest_sha256"]
+        if getattr(args, "command", None) == "coordinate":
+            import task_coordination as coordination
+            snapshot = pathlib.Path(os.path.abspath(args.snapshot))
+            coordination.eg.sha(args.snapshot_sha256)
+            frame = coordination.eg.decode(read(snapshot, args.snapshot_sha256, "snapshot"))
+            result = coordination.compare(frame, doc, manifest, definitions, result,
+                                          args.protected_history_sha256, _trusted_current_time())
         buffer = io.StringIO()
         for chunk in json.JSONEncoder(sort_keys=True, ensure_ascii=True, indent=2).iterencode(result):
             task_graph.require(buffer.tell() + len(chunk) <= 8 * 1024 * 1024)
@@ -733,6 +741,10 @@ def command_graph(args: argparse.Namespace) -> int:
             _, current = _bound_contract_bytes(target, root, previous[-1], "graph input")
             task_graph.require(current == previous)
         _verify_git_source(path, doc, root)
+        if getattr(args, "command", None) == "coordinate":
+            now = _trusted_current_time()
+            task_graph.require(coordination.instant(frame["observed"]) <= now < coordination.instant(frame["expires"]))
+            task_graph.require(task_graph.project(doc, manifest, definitions, "show", None, now) == initial_view)
     except (OSError, ValueError, RuntimeError, KeyError, IndexError, TypeError,
             AttributeError, OverflowError, RecursionError, subprocess.SubprocessError):
         render({"status": "invalid", "error": "check graph input, repository binding and replay"})
@@ -1940,6 +1952,14 @@ def main(argv: list[str] | None = None) -> int:
     migrate.add_argument("--manifest", type=pathlib.Path)
     migrate.add_argument("--repo-root", type=pathlib.Path)
     audit = subparsers.add_parser("audit")
+    coordinate = subparsers.add_parser("coordinate", help="Compare a pinned offline scenario without dispatch")
+    coordinate.add_argument("path", type=pathlib.Path)
+    coordinate.add_argument("--repo-root", type=pathlib.Path, required=True)
+    coordinate.add_argument("--snapshot", type=pathlib.Path, required=True)
+    coordinate.add_argument("--snapshot-sha256", required=True)
+    coordinate.add_argument("--protected-history-sha256", required=True)
+    coordinate.add_argument("--format", choices=("json", "markdown"), default="json")
+    coordinate.set_defaults(operation="show", task=None)
     graph = subparsers.add_parser("graph", help="Inspect an audited ledger without dispatch")
     graph.add_argument("operation", choices=task_graph.OPERATIONS)
     graph.add_argument("path", type=pathlib.Path)
@@ -1976,7 +1996,7 @@ def main(argv: list[str] | None = None) -> int:
             return command_validate(args.path)
         if args.command == "status":
             return command_status(args.path)
-        if args.command == "graph":
+        if args.command in {"graph", "coordinate"}:
             return command_graph(args)
         if args.command == "audit":
             return command_audit(args.path, args.manifest, args.repo_root)

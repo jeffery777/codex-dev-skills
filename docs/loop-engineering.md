@@ -4,6 +4,20 @@ Loop engineering in this repository means a bounded, evidence-driven agent workf
 
 The user-facing entrypoint is `loop-engineering`.
 
+## 唯讀任務協調
+
+[任務協調計畫](plans/task-coordination.md)在相同截止點比較原始建議、現行決策與輔助後決策。
+依[操作說明](../skills/loop-engineering/references/task-coordination.md)提供已獨立核實的離線情境。
+`coordinate` 列出直接前置缺口、證據、資源競爭及餘額。它不改變既有派工方式。
+
+[固定案例與配對條件](plans/task-coordination-cases.md)涵蓋六類工程方法各兩題。
+首輪因輸入未同步重建而排除。重建後 12 題原始及輔助建議分別與基準相符，
+五類新增事件均為零。題目來自實際 Issue，資源限制為模擬，僅評估查讀規劃，
+無法推論實際派工、長期效益或 Desktop 執行結果。
+
+在固定的互不相交唯讀任務上暖機一次、量測五次，12、64、256 項的中位數
+分別為 0.19、1.91、23.50 毫秒。僅含記憶體內情境驗證與比較，不含 Git、檔案與輸出。
+
 ## 唯讀證據圖
 
 依[P4 計畫](plans/evidence-graph.md)比對離線證據。[合成範例](plans/evidence-graph-example.json)

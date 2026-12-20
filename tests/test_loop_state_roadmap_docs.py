@@ -102,6 +102,7 @@ class LoopStateRoadmapDocsTests(unittest.TestCase):
                 "references/gitnexus-runtime.md",
                 "references/optional-evidence-memory.md",
                 "references/evidence-graph.md",
+                "references/task-coordination.md",
             },
         )
         for relative in sorted(references):
