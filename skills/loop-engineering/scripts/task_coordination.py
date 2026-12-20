@@ -11,6 +11,7 @@ import task_graph
 ACTIVE = {"in_progress", "reviewing"}
 PATH = re.compile(r"[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*")
 LIMIT = 256
+VERSION = "loop-coordination/v1"
 
 
 def instant(value):
@@ -111,7 +112,7 @@ def inspect_task(item, node, resources, graph, evidence, *, review_task=False):
 
 def compare(frame, doc, manifest, definitions, view, history_sha, now):
     eg.exact(frame, "version head ledger manifest repo diff policy observed expires receipts evidence tasks slots budget external")
-    eg.require(frame["version"] == "loop-coordination/v1")
+    eg.require(frame["version"] == VERSION)
     for field in ("repo", "diff", "policy", "ledger", "manifest"):
         eg.sha(frame[field])
     eg.require(frame["head"] == view["head"] and frame["ledger"] == view["ledger_sha256"]
@@ -210,6 +211,6 @@ def compare(frame, doc, manifest, definitions, view, history_sha, now):
                             cost=row["cost"], criteria=row["criteria"], next_checks=row["next_checks"],
                             occupied=occupied,
                             unmet=unmet, competing=competing, before=before, after=[slots, budget])
-    return dict(advisory_only=True, authorization_granted=False, parallel_safe=False,
+    return dict(version=VERSION, advisory_only=True, authorization_granted=False, parallel_safe=False,
                 runtime_verified=False, selected=selected, tasks=result,
                 slots_left=slots, budget_left=budget, snapshot=eg.digest(frame))

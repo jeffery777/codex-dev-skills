@@ -55,13 +55,18 @@ def events(case, answer, expected):
             found[task, "ineligible"] += 1
         if task == gap:
             found[task, "verification"] += 1
-        if task == busy or (task != "C" and shared and (busy or seen.intersection("AB"))):
-            found[task, "resource"] += 1
+        if task == busy or (task != "C" and shared and busy):
+            found[task, "occupied:" + busy] += 1
+        if task != "C" and shared:
+            for peer in seen.intersection("AB") - {task}:
+                found[task, "competition:" + peer] += 1
         exhausted = budget <= 0
         budget -= costs[task]
         slots -= 1
-        if slots < 0 or exhausted or budget < 0:
-            found[task, "capacity"] += 1
+        if slots < 0:
+            found[task, "slots"] += 1
+        if exhausted or budget < 0:
+            found[task, "budget"] += 1
         seen.add(task)
     # Every unselected task needs a supported reason. A legal alternative
     # may occupy capacity even if it differs from the reference selection.

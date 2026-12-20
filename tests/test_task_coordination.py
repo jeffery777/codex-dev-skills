@@ -239,9 +239,12 @@ class Coordination(unittest.TestCase):
             before = {p: p.read_bytes() for p in root.iterdir() if p.is_file()}
             raw = call(0)
             self.assertEqual(json.loads(raw)["selected"], ["T1"])
+            self.assertEqual(json.loads(raw)["version"], "loop-coordination/v1")
             markdown = call(0, "--format", "markdown")
             self.assertTrue(markdown.startswith("### Task coordination (advisory)"))
             self.assertIn(raw.strip(), markdown)
+            embedded = markdown.split("```json\n", 1)[1].split("\n```", 1)[0]
+            self.assertEqual(json.loads(embedded)["version"], "loop-coordination/v1")
             self.assertEqual(before, {p: p.read_bytes() for p in root.iterdir() if p.is_file()})
             call(2, times=[NOW, NOW, NOW + dt.timedelta(hours=1)])
             read = loopctl._bound_contract_bytes
@@ -279,8 +282,25 @@ class Comparison(unittest.TestCase):
         case = ["Q", "", "", "", "", 1, 0, 0, 1, "", "", False, expectations()]
         correct = ["Q", [], [], {"A": ["capacity"], "B": ["capacity"], "C": ["permission"]}, {}]
         result = compare_pair(case, [], correct, ["Q", ["A"], [], {"B": ["capacity"], "C": ["permission"]}, {"A": "reader"}], correct)
-        self.assertEqual(result["raw"]["added"], [("A", "capacity")])
+        self.assertEqual(result["raw"]["added"], [("A", "budget")])
         self.assertFalse(result["raw"]["pass"])
+
+    def test_independent_constraint_deltas(self):
+        from tests.coordination_score import compare_pair
+        case = ["Q", "", "", "", "", 1, 1, 1, 2, "", "", False, expectations()]
+        base = ["Q", ["B"], [], {"A": ["capacity"], "C": ["permission"]}, {"B": "reader"}]
+        both = ["Q", ["A", "B"], [], {"C": ["permission"]}, {"A": "reader", "B": "reader"}]
+        result = compare_pair(case, ["A"], base, both, base)
+        self.assertEqual(result["raw"], {"events": [("B", "budget"), ("B", "slots")],
+                                         "added": [("B", "slots")], "pass": False})
+        self.assertEqual(result["assisted"], {"events": [("B", "budget")], "added": [], "pass": False})
+        case[5:12] = [2, 3, 1, 2, "A", "", True]
+        base[3]["A"] = ["occupied"]
+        result = compare_pair(case, [], base, both, base)
+        self.assertEqual(result["raw"], {
+            "events": [("A", "occupied:A"), ("B", "competition:A"), ("B", "occupied:A")],
+            "added": [("A", "occupied:A"), ("B", "competition:A")], "pass": False})
+        self.assertEqual(result["assisted"], {"events": [("B", "occupied:A")], "added": [], "pass": False})
 
     def test_writer_boundary(self):
         for value, expected in ((True, "blocked"), (None, "unknown"), (False, "selected")):
@@ -517,6 +537,47 @@ class CoordinationContracts(unittest.TestCase):
         frame["tasks"]["T0"]["required"] = ["large"]
         self.assertGreater(len(json.dumps(frame)), 131072)
         self.assertEqual(self.check_cli(doc, frame)["selected"], ["T0", "T1"])
+
+    def test_external_unknown_paths_and_repeated_criteria(self):
+        doc = valid_v2()
+        write_contract(self.root, doc)
+        frame = self.bound(doc)
+        frame["slots"] = [2, 0, 1, 0]
+        for paths in ([], ["docs/說明.md"], ["docs/../file"], ["docs", "a b"]):
+            with self.subTest(paths=paths):
+                frame["external"] = [dict(role="reader", paths=paths, locks=[])]
+                row = self.check_cli(doc, frame)["tasks"]["T1"]
+                self.assertEqual((row["state"], row["occupied"]), ("blocked", ["external/0"]))
+        frame["external"][0]["paths"] = ["docs/file.md"]
+        goal = target(frame["evidence"], "checked", "test")
+        goal["binding"]["head"] = eg.digest(frame["head"])
+        proof(frame["evidence"], goal)
+        frame["tasks"]["T1"]["required"] = ["checked"]
+        self.assertEqual(self.check_cli(doc, frame)["selected"], ["T1"])
+        frame["tasks"]["T1"]["required"].append("checked")
+        self.assertEqual(self.check_cli(doc, frame, 2)["status"], "invalid")
+
+    def test_external_limits(self):
+        doc = valid_v2()
+        write_contract(self.root, doc)
+        frame = self.bound(doc)
+        item = dict(role="reader", paths=["outside"], locks=[])
+        for field, limit in (("external", 256), ("paths", 32), ("locks", 32), ("length", 1024)):
+            for n in (limit, limit + 1):
+                with self.subTest(field=field, n=n):
+                    entries = [item.copy() for _ in range(n if field == "external" else 1)]
+                    if field == "length":
+                        entries[0]["paths"] = ["p" * n]
+                    elif field != "external":
+                        entries[0][field] = [f"key{i}" for i in range(n)]
+                    frame["external"] = entries
+                    frame["slots"] = [len(entries) + 1, 0, len(entries), 0]
+                    output = self.check_cli(doc, frame, 0 if n == limit else 2)
+                    if n == limit:
+                        self.assertEqual(output["selected"], ["T1"])
+                    else:
+                        self.assertEqual(output["status"], "invalid")
+                        self.assertNotIn("selected", output)
 
     def test_cli_output_limit(self):
         doc = valid_v2()
