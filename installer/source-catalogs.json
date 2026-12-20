@@ -87464,7 +87464,7 @@
     },
     {
       "catalog_sha256": "c25119fdec93ad4e2bbe365b958580ad025d0a9cd0e6c04f74c481207f652558",
-      "reviewed_revision": "3c049984218db463ae5cdde6cac660b8bbad1491",
+      "reviewed_revision": "5669f61a4ad1134b6e760eb32ad9b0f0c157e3f8",
       "version": "0.50.0",
       "core": {
         "repository": "jeffery777/engineering-workflow-core",
@@ -88640,7 +88640,7 @@
                   "executable": false
                 },
                 "references/task-recovery.md": {
-                  "sha256": "cfa816928642905aeea6db7f015584035c9cbfa664c389dbdf172ef238ca76bf",
+                  "sha256": "8280ed02464c3f7e3c813e249b888cf5aa729b5b3cc90a9dcb9e30f949a86331",
                   "executable": false
                 },
                 "requirements.txt": {
@@ -88876,7 +88876,7 @@
                   "executable": false
                 },
                 "scripts/task_coordination.py": {
-                  "sha256": "e541d2017048c31cf1c0cde2af42b4b6b805a106fb4d37e39515b96c6b2f31c6",
+                  "sha256": "a9e82a55f243f6739b04de8e9667c003ad05664ace3c5cb7717a16675c5132b1",
                   "executable": false
                 },
                 "scripts/task_graph.py": {
@@ -88884,7 +88884,7 @@
                   "executable": false
                 },
                 "scripts/task_recovery.py": {
-                  "sha256": "c3bf26488245042a4ff6681a7ec243308ec07584e9ccb11d6af6652f781ae843",
+                  "sha256": "4896dbb9c58d6200abe2caebeaf2fbf58ae76a0f0baac41aa3f8f35774ed9d8e",
                   "executable": false
                 }
               }
