@@ -88,7 +88,22 @@ def unique(pairs):
     return result
 
 
-def check_native_sizes(raw, objects):
+def check_native_sizes(raw, objects, data):
+    # Identify native documents by their envelope, never by user-chosen task IDs.
+    require(isinstance(data, dict))
+    native = set()
+    for entry in bounded(data.get("observations"), 256):
+        require(isinstance(entry, dict))
+        payload = entry.get("payload")
+        require(isinstance(payload, dict))
+        if entry.get("kind") == "operational":
+            native.update(map(id, bounded(payload.get("documents"), 256)))
+        elif entry.get("kind") == "lineage":
+            native.update(map(id, bounded(payload.get("records"), 128)))
+        elif entry.get("kind") == "projection":
+            native.add(id(payload))
+    if not native:
+        return
     # The JSON decoder invokes object_pairs_hook in closing-brace order.
     positions = []
     quoted = escaped = False
@@ -107,7 +122,7 @@ def check_native_sizes(raw, objects):
         elif byte == 125:
             obj = next(objects)
             start = positions.pop()
-            if "contract_version" in obj:
+            if id(obj) in native:
                 require(index + 1 - start <= 131072)
 
 
@@ -126,7 +141,7 @@ def decode(raw):
     except (ValueError, RecursionError):
         raise Invalid("invalid-json") from None
     if len(raw) > 131072:
-        check_native_sizes(raw, iter(objects))
+        check_native_sizes(raw, iter(objects), value)
     stack = [(value, 1)]
     while stack:
         obj, depth = stack.pop()
@@ -226,6 +241,10 @@ class Graph:
             if kind in PROOFS:
                 require(key in self.receipts)
         for a, rel, b in self.edges:
+            if rel == "deployed_from":
+                deployment = self.receipts[a]["binding"]
+                release = self.receipts[b]["binding"]
+                require(all(deployment[k] == release[k] for k in ("revision", "catalog")))
             if rel == "resolves" and b in self.receipts:
                 require(self.receipts[b]["role"] == "history" and self.receipts[b]["state"] == "FAIL" and execution(self.receipts[b]) == "FAIL")
             if rel == "supersedes":

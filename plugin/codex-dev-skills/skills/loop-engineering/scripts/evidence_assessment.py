@@ -83,8 +83,11 @@ def assess(graph):
         inherited = reasons.copy()
         decisions = incoming.get("resolves", ())
         resolved = len(decisions) == 1 and not issues[next(iter(decisions))]
-        if graph.nodes[key] == "finding" and not resolved:
-            reasons.add("OPEN")
+        if kind == "finding":
+            if not resolved:
+                reasons.add("OPEN")
+            elif not reasons:
+                closed.add(key)
         if key in graph.receipts:
             receipt, current = inspect_receipt(graph, key)
             details[key] = receipt

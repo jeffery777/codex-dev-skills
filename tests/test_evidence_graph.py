@@ -434,6 +434,65 @@ class Assessment(unittest.TestCase):
                 goal["binding"][key] = eg.digest("new")
                 self.assertEqual(assess(data)["proof"]["changed"], [key])
 
+    def test_deployed_from_requires_matching_source(self):
+        for mismatch in (None, "revision", "catalog"):
+            with self.subTest(mismatch=mismatch):
+                data = bundle()
+                proof(data, target(data, "published", "release"), "tag")
+                goal = target(data, "installed", "deploy")
+                if mismatch:
+                    goal["binding"][mismatch] = eg.digest("other")
+                proof(data, goal, "deployment")
+                self.assertEqual(assess(data)["installed"]["reason"], "MATCH")
+                data["edges"].append(["deployment", "deployed_from", "tag"])
+                if mismatch:
+                    with self.assertRaises(eg.Invalid):
+                        eg.Graph(data)
+                else:
+                    self.assertEqual(assess(data)["installed"]["reason"], "MATCH")
+
+    def test_finding_closure(self):
+        data = bundle()
+        node(data, "issue", "finding")
+        node(data, "fix", "disposition")
+        data["edges"].append(["fix", "resolves", "issue"])
+        decision = dict(id="fix", issue="issue", source=eg.digest("review"), content=eg.digest("fix"))
+        data["decisions"].append(decision)
+        self.assertFalse(assess(data)["issue"]["closed"])
+        data["expected_decisions"].append(dict(issue="issue", source=decision["source"],
+                                               digest=eg.digest(decision)))
+        row = assess(data)["issue"]
+        self.assertEqual((row["reason"], row["closed"]), ("MATCH", True))
+        node(data, "pending", "gate")
+        data["edges"].append(["issue", "depends_on", "pending"])
+        self.assertFalse(assess(data)["issue"]["closed"])
+
+    def test_p3_task_name_is_not_a_document_marker(self):
+        data = bundle()
+        row = dict(status="ready", dependencies=[], waiting_for=[], owner=None, reasons=[], references={})
+        tasks = {"contract_version": row, **{f"task{i}": row for i in range(1200)}}
+        snapshot = dict(advisory_only=True, authorization_granted=False, parallel_safe=False,
+                        objective="example", head="a"*40, sequence=1, query="show", task=None,
+                        result=tasks, ledger_sha256="b"*64, manifest_sha256="c"*64)
+        data["observations"].append(dict(kind="p3", payload=snapshot))
+        raw = json.dumps(data).encode()
+        self.assertGreater(len(json.dumps(tasks)), 131072)
+        self.assertEqual(len(eg.Graph(eg.decode(raw)).observed), len(tasks))
+
+    def test_raw_native_size_boundaries(self):
+        for kind, field in (("operational", "documents"), ("lineage", "records"), ("projection", None)):
+            with self.subTest(kind=kind):
+                data = bundle()
+                doc = {"contract_version": "example"}
+                payload = {field: [doc]} if field else doc
+                data["observations"].append(dict(kind=kind, payload=payload))
+                raw = json.dumps(data).encode()
+                original = json.dumps(doc).encode()
+                padded = b"{" + b" " * (131072 - len(original)) + original[1:]
+                self.assertEqual(eg.decode(raw.replace(original, padded)), data)
+                with self.assertRaises(eg.Invalid):
+                    eg.decode(raw.replace(original, b"{ " + padded[1:]))
+
     def test_human_and_length(self):
         from tests.test_improvement_lineage import valid_lineage, lineage
         records, docs = valid_lineage()
@@ -695,6 +754,8 @@ class Interface(unittest.TestCase):
         import subprocess
         harness = """
 import os, sys
+sys.pycache_prefix = os.environ["EMPTY_CACHE"]
+assert not sys.dont_write_bytecode
 sys.path.insert(0, sys.argv[1])
 sys.argv = sys.argv[2:]
 def audit(event, args):
@@ -709,10 +770,10 @@ exec(compile(open(sys.argv[0], "rb").read(), sys.argv[0], "exec"), {"__name__": 
         for op, code in (("show", 0), ("bad", 2), ("show", 130), ("show", 1)):
             if code == 1:
                 self.path.write_text("{")
-            env = {"PYTHONPYCACHEPREFIX": str(self.root / "cache")}
+            env = {"EMPTY_CACHE": str(self.root / "cache")}
             if code == 130:
                 env["INTERRUPT"] = "yes"
-            proc = subprocess.run([sys.executable, "-B", "-c", harness, str(SCRIPTS),
+            proc = subprocess.run([sys.executable, "-c", harness, str(SCRIPTS),
                                    str(SCRIPTS / "evidencectl.py"), "graph", op, self.path],
                                   capture_output=True, cwd=self.root, env=env)
             self.assertEqual(proc.returncode, code, proc.stderr)

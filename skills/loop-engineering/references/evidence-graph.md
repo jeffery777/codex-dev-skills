@@ -27,6 +27,8 @@ validate 成功退出 0。其他查詢的退出 3 表示未提供條件，或條
 
 - nodes 每筆含 id、kind。edges 以三元陣列記錄起點、關係、終點。合法端點見
   [資料契約](../scripts/evidence_graph.py)的 RULES。depends_on 從依賴者指向前置。
+  部署收據以 deployed_from 指向發行收據時，兩者的 revision 與 catalog 摘要都必須相同。
+  未連接的不同版本可以並存。這條關係只供追溯，發行成功不代表部署成功。
 - targets 由驗收者依獨立清單建立。每項有 id、source、binding、scope、allowed。
   binding 依 BINDINGS 列齊各維度的 SHA-256。scope 包含 domain 和已排序、不重複的 members 摘要。
   allowed 每筆綁收據 digest、role、source 和 environment。保留每次預期輸入的可信來源。
@@ -37,6 +39,7 @@ validate 成功退出 0。其他查詢的退出 3 表示未提供條件，或條
   必須另有 policy、reason、scope 摘要。其他情況兩欄用 null。
 - history 保留歷史，current 供當次比對。replacement 須以 supersedes 指向原失敗，
   並有 disposition 以 resolves 指向該失敗。decisions 記錄 id、issue、source、content。
+  問題只有在唯一有效處置與所有前置條件均符合時才顯示 closed 為 true。
   expected_decisions 獨立列出 issue、source 與預期處置 digest。處置和收據皆計算完整物件摘要。
 - observations 每項含 kind 與 payload。p3 提供原始 graph show JSON。git 以 repo 摘要、
   base、head、merge_base 三個 Git SHA 及 patch 摘要描述差異。

@@ -20,7 +20,7 @@ def _render(value: object, *, stream: object = sys.stdout) -> None:
     )
 
 
-def _args(argv: list[str]) -> argparse.Namespace:
+def _args(argv: "list[str]") -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     subparsers = parser.add_subparsers(dest="command", required=True)
     validate = subparsers.add_parser("validate")
@@ -30,7 +30,7 @@ def _args(argv: list[str]) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
-def main(argv: list[str] | None = None) -> int:
+def main(argv: "list[str] | None" = None) -> int:
     args_in = sys.argv[1:] if argv is None else argv
     if args_in[:1] == ["graph"]:
         from evidence_query import run
