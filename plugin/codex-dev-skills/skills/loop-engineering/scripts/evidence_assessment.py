@@ -126,7 +126,7 @@ def assess(graph):
                 reasons.add("CONFLICT")
         issues[key] = reasons
     rows = {key: {"reason": result(reasons), "causes": sorted(reasons),
-                  "closed": key in closed, **details.get(key, {})}
+                  "closed": key in closed and not reasons, **details.get(key, {})}
             for key, reasons in issues.items()}
     for row in rows.values():
         if not row["causes"] and row.get("applicability") == "NOT_APPLICABLE":

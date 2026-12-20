@@ -389,8 +389,22 @@ class Assessment(unittest.TestCase):
         self.assertEqual(assess(data)["gate"]["causes"], [])
         node(data, "unresolved", "finding")
         data["edges"].append(["old0", "depends_on", "unresolved"])
-        for key in ("gate", "test0"):
-            self.assertEqual(assess(data)[key]["causes"], ["DEPENDENCY", "OPEN"])
+        rows = assess(data)
+        for key in ("old0", "gate", "test0"):
+            self.assertEqual(rows[key]["causes"], ["DEPENDENCY", "OPEN"])
+        self.assertFalse(rows["old0"]["closed"])
+        resolved = copy.deepcopy(data)
+        node(resolved, "resolve", "disposition")
+        resolved["edges"].append(["resolve", "resolves", "unresolved"])
+        decision = dict(id="resolve", issue="unresolved", source=eg.digest("review"), content=eg.digest("fix"))
+        resolved["decisions"].append(decision)
+        resolved["expected_decisions"].append(dict(issue="unresolved", source=decision["source"],
+                                                   digest=eg.digest(decision)))
+        rows = assess(resolved)
+        self.assertTrue(rows["old0"]["closed"])
+        self.assertEqual(rows["old0"]["result"], "FAIL")
+        for key in ("old0", "gate", "test0"):
+            self.assertEqual(rows[key]["causes"], [])
         data["decisions"][0]["content"] = "c"*64
         self.assertIn("FAILED", assess(data)["test0"]["causes"])
         self.assertFalse(assess(data)["old0"]["closed"])
