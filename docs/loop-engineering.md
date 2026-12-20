@@ -4,6 +4,17 @@ Loop engineering in this repository means a bounded, evidence-driven agent workf
 
 The user-facing entrypoint is `loop-engineering`.
 
+## 動態重排與恢復
+
+依 [P6 計畫](plans/task-recovery.md)及[操作說明](../skills/loop-engineering/references/task-recovery.md)，
+用 `recover` 查閱受影響的決策、待讀回操作與保留的工作。只輸出離線建議，不會自動重送或轉移寫入權。
+
+合成案例涵蓋需求、工作者失敗、版本漂移、交接、外部結果及複合事件。
+另以四類各兩題的去識別需求重建決策，預先固定每題兩項工作與唯一合法選項。
+首輪交接題誤用了另一項工作的路徑，造成額外占用。保留該次失敗並修正資料轉換後，整組重跑一次。
+八題原始建議與八題輔助決策的選取集合均與基準及獨立可行表相符。
+結果限於這些離線選項，未量測實際派工效益或端到端加速。
+
 ## 唯讀任務協調
 
 [任務協調計畫](plans/task-coordination.md)在相同截止點比較原始建議、現行決策與輔助後決策。

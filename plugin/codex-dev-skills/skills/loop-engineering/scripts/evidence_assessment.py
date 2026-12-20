@@ -61,12 +61,12 @@ def inspect_receipt(graph, key):
                 applicability=applicability, waiver=item["waiver"], scan=item["scan"], source=source, role=item["role"], receipt=digest(item)), reasons
 
 
-def assess(graph):
+def assess(graph, *, expired=frozenset()):
     """Evaluate the combined dependency DAG once, including replacement edges."""
     issues, details, closed = {}, {}, set()
     for key in graph.sequence:
         outgoing, incoming = graph.out[key], graph.back[key]
-        reasons = set()
+        reasons = {"EXPIRED", "STALE"} if key in expired else set()
         for parent in outgoing.get("depends_on", ()):
             if issues[parent]:
                 reasons.update(issues[parent])

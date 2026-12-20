@@ -103,6 +103,7 @@ class LoopStateRoadmapDocsTests(unittest.TestCase):
                 "references/optional-evidence-memory.md",
                 "references/evidence-graph.md",
                 "references/task-coordination.md",
+                "references/task-recovery.md",
             },
         )
         for relative in sorted(references):
