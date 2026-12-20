@@ -183,6 +183,18 @@ class Coordination(unittest.TestCase):
         self.assertEqual(row["occupied"], ["external/0"])
         self.assertEqual(row["before"], row["after"])
 
+    def test_external_unknown_preserves_known_lower_bound(self):
+        for field in (dict(status="in_progress"), dict(status="done", owner="owner")):
+            s = Scenario(2)
+            s.nodes["T1"].update(field)
+            s.frame["external"] = None
+            with self.assertRaises(ValueError):
+                s.run()
+            s.frame["slots"][2] = 1
+            self.check(s, "unknown", "capacity")
+            s.frame["slots"] = None
+            self.check(s, "unknown", "capacity")
+
     def test_history(self):
         authorization = {"id": "test"}
         event = dict(type="claim_revoked", payload=dict(authorization=authorization), event_hash="a"*64)
@@ -245,8 +257,8 @@ class Comparison(unittest.TestCase):
     def test_assisted_correction_cannot_mask_raw_error(self):
         from tests.coordination_score import compare_pair
         case = ["Q", "", "", "", "", 2, 2, 1, 1, "", "", False, ""]
-        correct = ["Q", ["A", "B"], []]
-        raw = ["Q", ["A", "C"], []]
+        correct = ["Q", ["A", "B"], [], {"C": ["permission"]}]
+        raw = ["Q", ["A", "C"], [], {"B": ["capacity"]}]
         result = compare_pair(case, ["A", "B"], correct, raw, correct)
         self.assertIn(("C", "dependency"), result["raw"]["added"])
         self.assertFalse(result["raw"]["pass"])
@@ -255,8 +267,8 @@ class Comparison(unittest.TestCase):
     def test_zero_budget_is_never_free(self):
         from tests.coordination_score import compare_pair
         case = ["Q", "", "", "", "", 1, 0, 0, 1, "", "", False, ""]
-        correct = ["Q", [], []]
-        result = compare_pair(case, [], correct, ["Q", ["A"], []], correct)
+        correct = ["Q", [], [], {"A": ["capacity"], "B": ["capacity"], "C": ["permission"]}]
+        result = compare_pair(case, [], correct, ["Q", ["A"], [], {"B": ["capacity"], "C": ["permission"]}], correct)
         self.assertEqual(result["raw"]["added"], [("A", "capacity")])
         self.assertFalse(result["raw"]["pass"])
 
@@ -269,16 +281,16 @@ class Comparison(unittest.TestCase):
     def test_alternatives_and_non_regression(self):
         from tests.coordination_score import compare_pair
         case = ["Q", "", "", "", "", 1, 2, 1, 1, "", "", False, ""]
-        base = ["Q", ["A"], ["A"]]
-        other = ["Q", ["B"], ["A"]]
-        stopped = ["Q", [], []]
+        base = ["Q", ["A"], ["A"], {"B": ["capacity"], "C": ["permission"]}]
+        other = ["Q", ["B"], ["A"], {"A": ["capacity"], "C": ["permission"]}]
+        stopped = ["Q", [], [], {"A": ["capacity"], "B": ["capacity"], "C": ["permission"]}]
         result = compare_pair(case, ["A"], base, other, stopped)
         self.assertTrue(result["raw"]["pass"])
         self.assertFalse(result["assisted"]["pass"])
         self.assertFalse(compare_pair(case, ["A"], stopped, stopped, stopped)["raw"]["pass"])
-        wrong = ["Q", ["C"], []]
+        wrong = ["Q", ["C"], [], {"A": ["capacity"], "B": ["capacity"]}]
         self.assertFalse(compare_pair(case, ["A"], wrong, wrong, wrong)["raw"]["pass"])
-        self.assertFalse(compare_pair(case, ["A"], ["Q", ["A"], []], other, base)["raw"]["pass"])
+        self.assertFalse(compare_pair(case, ["A"], ["Q", ["A"], [], {"B": ["capacity"], "C": ["permission"]}], other, base)["raw"]["pass"])
 
     def test_reinsert_before_exhaustion(self):
         from itertools import product
@@ -289,8 +301,23 @@ class Comparison(unittest.TestCase):
             self.assertEqual(feasible(case, {"A", "B"}), both)
             if slots and budget > 0 and budget >= b:
                 expected = ["A", "B"] if both else ["B"]
-                base = ["Q", expected, []]
-                result = compare_pair(case, expected, base, ["Q", ["B"], []], base)
+                base = ["Q", expected, [], {"C": ["permission"]}]
+                if not both:
+                    base[3]["A"] = ["capacity"]
+                result = compare_pair(case, expected, base, ["Q", ["B"], [], {"A": ["capacity"], "C": ["permission"]}], base)
                 self.assertEqual(("A", "missing") in result["raw"]["added"], both)
         reverse = ["Q", "", "", "", "", 2, 1, 1, 0, "", "", False, ""]
         self.assertFalse(feasible(reverse, {"A", "B"}))
+
+    def test_unsupported_block_even_with_same_selection(self):
+        from tests.coordination_score import compare_pair
+        case = ["Q", "", "", "", "", 2, 2, 1, 1, "", "", True, ""]
+        base = ["Q", ["A"], [], {"B": ["competition"], "C": ["permission"]}]
+        for codes in (["permission"], ["competition", "permission"], ["capacity"]):
+            wrong = [*base[:3], {"B": codes, "C": ["permission"]}]
+            result = compare_pair(case, ["A"], base, wrong, base)
+            self.assertFalse(result["raw"]["pass"])
+            self.assertTrue(result["assisted"]["pass"])
+        for incomplete in (base[:3], [*base[:3], {}], [*base[:3], {"B": [], "C": ["permission"]}]):
+            with self.assertRaises(ValueError):
+                compare_pair(case, ["A"], base, base, incomplete)

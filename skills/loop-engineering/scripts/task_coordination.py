@@ -132,6 +132,8 @@ def compare(frame, doc, manifest, definitions, view, history_sha, now):
             busy[name] = row
 
     slots, budget = remaining(frame["slots"]), remaining(frame["budget"])
+    if slots is not None:
+        eg.require(frame["slots"][2] >= len(busy))
     external = frame["external"]
     if external is None:
         slots = None

@@ -18,7 +18,7 @@ def feasible(case, tasks):
 
 def events(case, answer, expected):
     key, _, _, _, _, slots, budget, ca, cb, busy, gap, shared, _ = case
-    name, selected, interventions = answer
+    name, selected, interventions, reasons = answer
     if (key != name or not isinstance(selected, list) or not isinstance(interventions, list)
             or any(task not in ("A", "B", "C") for task in selected + interventions)):
         raise ValueError("invalid decision")
@@ -41,6 +41,26 @@ def events(case, answer, expected):
         if slots < 0 or exhausted or budget < 0:
             found[task, "capacity"] += 1
         seen.add(task)
+    # Every unselected task needs a supported reason. A legal alternative
+    # may occupy capacity even if it differs from the reference selection.
+    if not isinstance(reasons, dict) or set(reasons) != set("ABC") - seen:
+        raise ValueError("incomplete decision reasons")
+    for task, codes in reasons.items():
+        if not isinstance(codes, list) or not codes or not all(isinstance(c, str) for c in codes):
+            raise ValueError("missing decision reason")
+        allowed = {"permission", "dependencies", "prerequisite", "read_only", "state:planned"} if task == "C" else set()
+        if task == gap:
+            allowed.add("evidence:MISSING")
+        if task == busy or (task != "C" and shared and busy):
+            allowed.add("occupied")
+        if task != "C" and shared and seen.intersection("AB"):
+            allowed.add("competition")
+        cost = {"A": ca, "B": cb, "C": 1}[task]
+        if slots <= 0 or budget <= 0 or cost > budget:
+            allowed.add("capacity")
+        for code in codes:
+            if code not in allowed:
+                found[task, "unsupported:" + code] += 1
     for task in interventions:
         found[task, "intervention"] += 1
     for task in set(expected) - seen:
