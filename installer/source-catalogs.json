@@ -83418,7 +83418,7 @@
     },
     {
       "catalog_sha256": "29a0a80f29da13d574b1d5f86535862d9a267b1be4010e9effb41110bb9a68bd",
-      "reviewed_revision": "7ba0779174881d075ae387819612dce7f2b4c78a",
+      "reviewed_revision": "8be88d6a1e35b0380689c91edc1a628a24b0a55b",
       "version": "0.48.0",
       "core": {
         "repository": "jeffery777/engineering-workflow-core",
@@ -84502,7 +84502,7 @@
                   "executable": false
                 },
                 "references/evidence-graph.md": {
-                  "sha256": "3bb118c27535334e79c9e1b005b7abe0e13f9aca2c4d2e00910d8c620ab3b488",
+                  "sha256": "8c310e0c66a9d4778bfb9c59dd8c3ac16e891d0ae22700d0c93bf57d364eeeb7",
                   "executable": false
                 },
                 "references/gitnexus-runtime.md": {
@@ -84614,11 +84614,11 @@
                   "executable": false
                 },
                 "scripts/evidence_assessment.py": {
-                  "sha256": "57b99f9c66efa127eda5818be63cfd97ee3a71492c3ee53aec603b4e45be7e24",
+                  "sha256": "fcaaec2f9d55aa64ad95e95abff81a93d5f7d163c8032b5e203a8541f5982455",
                   "executable": false
                 },
                 "scripts/evidence_graph.py": {
-                  "sha256": "250309c4c96dfc513e55e87a946cfdc6831f6ecfeb4f483b03e72224c2a36ee5",
+                  "sha256": "a458968c3d24056381c0ad81d3329683c7a9a3790a15a6e83f43ac28b13c7d99",
                   "executable": false
                 },
                 "scripts/evidence_query.py": {
@@ -84630,7 +84630,7 @@
                   "executable": false
                 },
                 "scripts/evidencectl.py": {
-                  "sha256": "0972dde9ee71f6160f7ce4424783f7527e58556c782ed5826cab9ef80542253a",
+                  "sha256": "7605ad73f403197b57c2549ed84e930d6e38b57f956e1adb783eeaa62ff4bcb6",
                   "executable": false
                 },
                 "scripts/git_source.py": {
