@@ -227,6 +227,8 @@ def compare(frame, doc, manifest, definitions, view, history_sha, now, *, recove
                 runtime_verified=False, selected=selected, tasks=result,
                 slots_left=slots, budget_left=budget, snapshot=eg.digest(frame))
     if recovery is not None:
+        for name, operation in packet["pending"].items():
+            result[name]["pending_operation"] = operation
         task_recovery.decisions(report, packet["before"], result)
         report["invalidated"] = {
             k: dict(criteria=row["criteria"], reasons=sorted(row["gaps"]))

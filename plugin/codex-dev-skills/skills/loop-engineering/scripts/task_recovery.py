@@ -5,7 +5,7 @@ import evidence_graph as eg
 import task_coordination as tc
 import task_graph
 
-VERSION = "loop-recovery/v1"
+VERSION = "loop-recovery/v2"
 require = eg.require
 
 
@@ -120,6 +120,8 @@ def recalculate(old, current):
         eg.exact(item, "parents pending signature")
         eg.sha(item["signature"])
         require(type(item["pending"]) is bool)
+        if not item["pending"]:
+            require(name in old["original_roles"])
         for parent in eg.bounded(item["parents"], tc.LIMIT):
             identifier(parent)
     # Reconstruct old dependency state, never trust supplied eligibility.
@@ -160,23 +162,37 @@ def decisions(report, previous, tasks):
     report["retained"] = sorted(current.keys() - set(report["affected"]))
 
 
+def validate_roles(roles, names):
+    require(type(roles) is dict and roles.keys() <= names)
+    require(all(role in ("reader", "writer", "reviewer") for role in roles.values()))
+
+
 def prepare(packet, frame, nodes, rows, busy, parents, tail, objective, expired):
-    eg.exact(packet, "version snapshot before events deadlines pending")
+    eg.exact(packet, "version snapshot before events deadlines pending original_roles")
     require(packet["version"] == VERSION and packet["snapshot"] == eg.digest(frame))
     observed = tc.instant(frame["observed"])
     hashes, operations, workers, occupied = replay(packet["events"], observed)
     eg.sha(tail)
     require(tail == eg.digest(hashes))
+    closed = {name for name, node in nodes.items() if node["status"] in {"done", "accepted"}}
+    original = packet["original_roles"]
+    validate_roles(original, closed)
+    require(original.keys() == closed)
     old = packet["before"]
     if old is not None:
-        eg.exact(old, "version repo objective snapshot observed count tail global facts decisions")
+        eg.exact(old, "version repo objective snapshot observed count tail global facts decisions original_roles")
         require(old["version"] == VERSION and old["repo"] == frame["repo"])
         require(old["objective"] == objective)
         eg.sha(old["snapshot"])
         eg.exact(old["global"], "head diff policy slots budget external evidence")
         for digest in old["global"].values():
             eg.sha(digest)
+        require(type(old["facts"]) is dict)
         require(isinstance(old["decisions"], dict) and old["decisions"].keys() == old["facts"].keys())
+        prior = old["original_roles"]
+        validate_roles(prior, old["facts"].keys())
+        # A continuing result cannot acquire a new origin at handoff.
+        require(all(original[k] == prior[k] for k in closed & prior.keys()))
         for digest in old["decisions"].values():
             eg.sha(digest)
         count = tc.number(old["count"])
@@ -198,7 +214,9 @@ def prepare(packet, frame, nodes, rows, busy, parents, tail, objective, expired)
             require(task in rows)
             holds[task].add("operation-" + outcome)
     for task, (stage, owner) in workers.items():
-        if stage == "handoff" and task not in rows:
+        # A finished transfer is history for an unowned, closed writer result.
+        if stage == "handoff" and (task not in rows or (
+                original.get(task) == "writer" and not nodes[task]["owner"])):
             continue
         require(task in rows and rows[task]["role"] == "writer")
         if nodes[task]["owner"]:
@@ -215,6 +233,13 @@ def prepare(packet, frame, nodes, rows, busy, parents, tail, objective, expired)
     for name, row in rows.items():
         row["blocked"].update(holds[name])
         node = nodes[name]
+        if name in closed:
+            if original[name] != row["role"]:
+                row["blocked"].add("original-role")
+                row["gaps"].add("original-role")
+            # Reconfirm the original role, not capacity for a new assignment.
+            conditions = {"qualified", "review-role", "independent", "read_only"}
+            row["gaps"].update(conditions & (row["blocked"] | row["unknown"]))
         # Explicit remaining work can be considered again, but cannot count as done.
         outstanding = name in pending_ops and operations[pending_ops[name]][3] != "success"
         if outstanding and node["status"] in {"done", "accepted"}:
@@ -227,7 +252,7 @@ def prepare(packet, frame, nodes, rows, busy, parents, tail, objective, expired)
                                                 row["criteria"], sorted(row["paths"] or [])]))
     shared = {k: frame[k] for k in ("head", "diff", "policy", "slots", "budget", "external", "evidence")}
     checkpoint = dict(version=VERSION, repo=frame["repo"], objective=objective, snapshot=packet["snapshot"],
-                      observed=frame["observed"], count=len(hashes), tail=tail, facts=facts)
+                      original_roles=dict(original), observed=frame["observed"], count=len(hashes), tail=tail, facts=facts)
     checkpoint["global"] = {k: eg.digest(v) for k, v in shared.items()}
     unsatisfied, report = recalculate(old, checkpoint)
     report.update(checkpoint=checkpoint, operations={k: v[3] for k, v in operations.items()},

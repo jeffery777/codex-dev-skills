@@ -46,7 +46,9 @@ def events(*steps):
 
 
 def run(s, history=(), before=None, tail=None, now=NOW):
-    packet = dict(version=recovery.VERSION, snapshot=eg.digest(s.frame),
+    closed = {k: s.roles[k]["role"] for k, node in s.nodes.items() if node["status"] in ("done", "accepted")}
+    packet = dict(original_roles=getattr(s, "original_roles", closed),
+                  version=recovery.VERSION, snapshot=eg.digest(s.frame),
                   events=list(history), before=before, pending=getattr(s, "pending", {}), deadlines={
                       item["id"]: getattr(s, "deadlines", {}).get(item["id"])
                       for item in s.frame["evidence"]["targets"]})
@@ -90,6 +92,11 @@ def full_reference(s, history, now=NOW):
         effects = {op: value for (task, op), value in operations.items() if task == name}
         unresolved = any(state in {"unknown", "partial"} for state in effects.values())
         if (s.nodes[name]["status"] in {"done", "accepted"} and keys and set(keys) <= valid
+                and getattr(s, "original_roles", {}).get(name, role["role"]) == role["role"]
+                and role["qualified"] is True
+                and role["read_only"] is (role["role"] != "writer")
+                and (role["role"] == "reviewer" or tasks[name].get("kind") != "review")
+                and (role["role"] != "reviewer" or role["independent"] is True)
                 and name not in occupied and not unresolved
                 and (name not in pending or effects[pending[name]] == "success")):
             done.add(name)
@@ -202,6 +209,97 @@ class Recovery(unittest.TestCase):
         s.frame["expires"] = s.frame["observed"]
         with self.assertRaises(eg.Invalid):
             run(s, before=old)
+
+    def test_reconfirm_closed_role(self):
+        s = scenario()
+        s.criterion("verified", "PASS")
+        for i, status in enumerate(("done", "accepted")):
+            name = f"T{i}"
+            s.manifest["tasks"][i + 1].update(dependencies=[name], initial_status="planned")
+            s.nodes[name].update(status=status, reasons=["state:" + status])
+            s.roles[name].update(role="reviewer", required=["verified"])
+        old = self.verify(s, ["T2"])["checkpoint"]
+        for field in ("qualified", "independent", "read_only"):
+            for value in (False, None):
+                s.roles["T0"][field] = value
+                result = run(s, before=old)
+                self.compare_reference(result, full_reference(s, []))
+                self.assertEqual(result["selected"], [])
+                self.assertEqual(result["recovery"]["invalidated"]["T0"]["reasons"], [field])
+                self.assertEqual(s.run()["selected"], ["T2"])
+                s.roles["T0"][field] = True
+                old = self.verify(s, ["T2"], before=result["recovery"]["checkpoint"])["checkpoint"]
+        s.roles["T0"].update(available=False, permission=False)
+        self.assertFalse(self.verify(s, ["T2"], before=old)["invalidated"])
+
+    def test_original_role_at_handoff(self):
+        s = scenario()
+        s.manifest["tasks"][1].update(dependencies=["T0"], initial_status="planned")
+        s.nodes["T0"].update(status="done", reasons=["state:done"])
+        s.criterion("verified", "PASS")
+        s.roles["T0"].update(role="writer", read_only=False, required=["verified"])
+        s.original_roles = {"T0": "writer"}
+        old = self.verify(s, ["T1", "T2"])["checkpoint"]
+        s.roles["T0"].update(role="reader", read_only=True)
+        for previous in (None, old):
+            for _ in range(2):
+                result = run(s, before=previous)
+                self.compare_reference(result, full_reference(s, []))
+                self.assertEqual(result["selected"], ["T2"])
+                self.assertIn("original-role", result["tasks"]["T0"]["reasons"])
+                self.assertEqual(result["recovery"]["invalidated"]["T0"]["reasons"], ["original-role"])
+                previous = result["recovery"]["checkpoint"]
+                self.assertEqual(previous["original_roles"], {"T0": "writer"})
+        for invalid in ({}, None, {"T0": "reader"}, {"T0": "other"}, {"T0": "writer", "T2": "reader"}):
+            s.original_roles = invalid
+            with self.assertRaises(eg.Invalid):
+                run(s, before=old)
+        s.original_roles = {"T0": "writer"}
+        s.roles["T0"].update(role="writer", read_only=False)
+        self.verify(s, ["T1", "T2"], before=previous)
+        with self.assertRaises(eg.Invalid):
+            run(s, before=dict(old, version="loop-recovery/v1"))
+        with self.assertRaises(eg.Invalid):
+            run(s, before=dict(old, original_roles={}))
+
+    def test_role_change_after_completed_transfer(self):
+        s = scenario()
+        s.manifest["tasks"][1].update(dependencies=["T0"], initial_status="planned")
+        s.nodes["T0"].update(status="accepted", reasons=["state:accepted"])
+        s.criterion("verified", "PASS")
+        s.roles["T0"].update(role="writer", read_only=False, required=["verified"])
+        s.original_roles = {"T0": "writer"}
+        history = events("lost", "stopped", "observed", "handoff")
+        old = self.verify(s, ["T1", "T2"], history)["checkpoint"]
+        s.roles["T0"].update(role="reader", read_only=True)
+        report = self.verify(s, ["T2"], history, old)
+        self.assertEqual(report["invalidated"]["T0"]["reasons"], ["original-role"])
+        self.assertEqual(report["workers"]["T0"], "handoff")
+        with self.assertRaises(eg.Invalid):
+            run(s, history[:-1])
+        s.nodes["T0"]["owner"] = "A"
+        s.frame["slots"][2] = 1
+        with self.assertRaises(eg.Invalid):
+            run(s, history)
+        s.roles["T0"].update(role="writer", read_only=False)
+        with self.assertRaises(eg.Invalid):
+            run(s, history)
+
+    def test_switch_pending_operation(self):
+        s = scenario()
+        history = events("attempt", "absent", "attempt", "absent")
+        for event in history[2:]:
+            event["data"].update(operation="O2", intent=eg.digest("second"))
+        s.pending = {"T0": "O"}
+        old = run(s, history)["recovery"]["checkpoint"]
+        for pending in ({"T0": "O2"}, {}):
+            s.pending = pending
+            result = run(s, history, old)
+            self.compare_reference(result, full_reference(s, history))
+            self.assertEqual(result["tasks"]["T0"].get("pending_operation"), pending.get("T0"))
+            self.assertEqual(result["recovery"]["affected"], ["T0"])
+            self.assertEqual(result["recovery"]["retained"], ["T1", "T2"])
+            old = result["recovery"]["checkpoint"]
 
     def test_effects(self):
         for state in ("unknown", "success", "partial", "absent"):
@@ -373,7 +471,7 @@ class Command(unittest.TestCase):
                 "--protected-history-sha256", tc.loop_core.protected_history_digest(doc["events"]) or "none"]
         history = events("attempt", "absent") if repeated else []
         for label, data in (("snapshot", frame), ("recovery", dict(
-                version=recovery.VERSION, snapshot=eg.digest(frame), before=None, events=history * 200, deadlines={}, pending={}))):
+                version=recovery.VERSION, snapshot=eg.digest(frame), before=None, events=history * 200, deadlines={}, pending={}, original_roles={}))):
             path = self.root / (label + ".json")
             raw = json.dumps(data).encode()
             if repeated and label == "recovery":
