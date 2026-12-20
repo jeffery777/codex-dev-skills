@@ -841,6 +841,38 @@ exec "''' + real + '''" "$@"
                 self.assertEqual(entry["catalog_sha256"], receipt["source"]["catalog_sha256"])
                 inventory.check_payload(receipt["artifacts"], self.roots)
 
+    def test_v0500_recovery_and_source(self):
+        revision = "3c049984218db463ae5cdde6cac660b8bbad1491"
+        # Compare reviewed catalog history to the PR base, before the first candidate mapping.
+        baseline = "1e77d1e606a823d18eb94ea13a59de36b819360a"
+        prior = json.loads(subprocess.check_output(
+            ["git", "-C", str(ROOT), "show", f"{baseline}:installer/source-catalogs.json"]))
+        self.assertEqual(45, len(prior["catalogs"]))
+        self.assertEqual(prior["catalogs"], REGISTRY["catalogs"][:45])
+        entry = REGISTRY["catalogs"][45]
+        self.assertEqual("0.50.0", entry["version"])
+        self.assertEqual(revision, entry["reviewed_revision"])
+        self.assertEqual(prior["catalogs"][-1]["core"], entry["core"])
+        self.assertEqual(6, len(entry["groups"]))
+        source = self.fixed_source(revision)
+        self.assertEqual(entry, inventory.load_source(source, REGISTRY["catalogs"])[0])
+        for resource in ("scripts/task_recovery.py", "scripts/task_coordination.py",
+                         "scripts/evidence_assessment.py", "scripts/evidence_graph.py",
+                         "scripts/loopctl.py", "references/task-recovery.md",
+                         "references/task-coordination.md", "SKILL.md"):
+            path = f"skills/loop-engineering/{resource}"
+            self.assertEqual((source / path).read_bytes(),
+                             (source / "plugin/codex-dev-skills" / path).read_bytes())
+
+    def test_v0500_roundtrip_from_v0490(self):
+        self.assert_release_roundtrip(REGISTRY["catalogs"][44], REGISTRY["catalogs"][45], "0.49.0")
+
+    def test_v0500_receipt_failure_restores_v0490(self):
+        self.assert_receipt_fault_restores_tree(
+            "0.49.0", REGISTRY["catalogs"][44]["reviewed_revision"],
+            target_revision=REGISTRY["catalogs"][45]["reviewed_revision"],
+        )
+
     def test_v0490_coordination_and_source(self):
         revision = "a8052491c7137236cccea7db6a213038a7f897df"
         # Compare published history to the PR base, before the first candidate mapping.
