@@ -35,4 +35,6 @@ role 可用 reader、reviewer、writer。六個布林值依序表示作業許可
 
 ## 讀取結果
 
-退出 2 表示輸入、版本、來源或時效不符。退出 0 只表示查詢成功。Markdown 可用 `--format markdown`，內含相同 JSON。snapshot 為 P4 digest 的標準化內容摘要，與命令列原始位元組摘要分開。next_checks 按條件列出第一個有缺口的直接上游節點摘要。以 P4 digest 計算 `["node", 節點代號]`，在同一快照比對並追查該節點。null 可能表示條件已符合，或沒有可指向的直接上游缺口，請搭配 criteria 判讀。先查每項的 reasons、unmet 直接前置、criteria 佐證缺口、occupied 既有占用、competing 同輪競爭與 before、after 的剩餘槽位和成本。依 ID 順序只選取截止點已就緒的項目。closed、active、blocked、unknown、defer 都不入選。selected 只供比較，runtime_verified、authorization_granted 和 parallel_safe 均為 false。若狀態變動，先重建並重新核實快照。
+輸入與輸出各有獨立上限。完整 JSON 結果最多 8 MiB（8,388,608 位元組），以 ASCII 跳脫、兩格縮排的 JSON 計算，不含結尾換行或 Markdown 標題與圍欄。各項輸入都在個別上限內，仍可能因多個任務重複展開條件、占用或前置清單而超出結果上限。超限時整次查詢失效，不提供部分建議。請保留完整的相依與占用資料，避免將分批結果視為同一輪可並行的建議。
+
+退出 2 表示輸入、版本、來源、時效或結果大小不符。退出 0 只表示查詢成功。Markdown 可用 `--format markdown`，內含相同 JSON。snapshot 為 P4 digest 的標準化內容摘要，與命令列原始位元組摘要分開。next_checks 按條件列出第一個有缺口的直接上游節點摘要。以 P4 digest 計算 `["node", 節點代號]`，在同一快照比對並追查該節點。null 可能表示條件已符合，或沒有可指向的直接上游缺口，請搭配 criteria 判讀。先查每項的 reasons、unmet 直接前置、criteria 佐證缺口、occupied 既有占用、competing 同輪競爭與 before、after 的剩餘槽位和成本。依 ID 順序只選取截止點已就緒的項目。closed、active、blocked、unknown、defer 都不入選。selected 只供比較，runtime_verified、authorization_granted 和 parallel_safe 均為 false。若狀態變動，先重建並重新核實快照。

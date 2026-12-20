@@ -316,8 +316,16 @@ class Comparison(unittest.TestCase):
                     base[3]["A"] = ["capacity"]
                 result = compare_pair(case, expected, base, ["Q", ["B"], [], {"A": ["capacity"], "C": ["permission"]}, {"B": "reader"}], base)
                 self.assertEqual(("A", "missing") in result["raw"]["added"], both)
+                self.assertEqual(result["raw"]["pass"], not both)
+                self.assertEqual(result["assisted"], {"events": [], "added": [], "pass": True})
+                if not both:
+                    self.assertEqual(result["raw"]["events"], [])
         reverse = ["Q", "", "", "", "", 2, 1, 1, 0, "", "", False, expectations()]
         self.assertFalse(feasible(reverse, {"A", "B"}))
+        alternative = ["Q", ["B"], [], {"A": ["capacity"], "C": ["permission"]}, {"B": "reader"}]
+        scores = compare_pair(reverse, ["A"], alternative, alternative, alternative)
+        for arm in ("raw", "assisted"):
+            self.assertEqual(scores[arm], {"events": [], "added": [], "pass": True})
 
     def test_unsupported_block_even_with_same_selection(self):
         from tests.coordination_score import compare_pair
@@ -509,6 +517,23 @@ class CoordinationContracts(unittest.TestCase):
         frame["tasks"]["T0"]["required"] = ["large"]
         self.assertGreater(len(json.dumps(frame)), 131072)
         self.assertEqual(self.check_cli(doc, frame)["selected"], ["T0", "T1"])
+
+    def test_cli_output_limit(self):
+        doc = valid_v2()
+        write_contract(self.root, doc)
+        frame = self.bound(doc)
+        # Isolate the serializer so both endpoints are exact, independent of Git metadata.
+        limit = 8 * 1024 * 1024
+        overhead = len(json.dumps({"value": ""}, indent=2))
+        for size, code in ((limit, 0), (limit + 1, 2)):
+            result = {"value": "x" * (size - overhead)}
+            with patch.object(tc, "compare", return_value=result):
+                output = self.check_cli(doc, frame, code)
+            if code:
+                self.assertEqual(output, {"status": "invalid",
+                                          "error": "check graph input, repository binding and replay"})
+            else:
+                self.assertEqual(output, result)
 
     def test_cutoff_on_replayed_release(self):
         from tests.test_loopctl import materialized_claim_contract

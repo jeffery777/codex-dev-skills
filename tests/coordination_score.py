@@ -2,18 +2,24 @@
 from collections import Counter
 
 
-def feasible(case, tasks):
-    """Check an entire alternative in legal order, including exhaustion before zero-cost work."""
-    _, _, _, _, _, slots, budget, ca, cb, busy, gap, shared, _ = case
-    if len(tasks) > slots or (shared and (busy or len(tasks) > 1)):
+def fits_capacity(case, tasks):
+    """Reinsert in ID order. An earlier task can exhaust the budget before free work."""
+    slots, budget, ca, cb = case[5:9]
+    costs = {"A": ca, "B": cb, "C": 1}
+    if len(tasks) > slots:
         return False
-    for key in sorted(tasks):
-        if key not in ("A", "B") or key in (busy, gap) or budget <= 0:
+    for task in sorted(tasks):
+        if budget <= 0 or costs[task] > budget:
             return False
-        budget -= ca if key == "A" else cb
-        if budget < 0:
-            return False
+        budget -= costs[task]
     return True
+
+
+def feasible(case, tasks):
+    busy, gap, shared = case[9:12]
+    return (all(t in ("A", "B") and t not in (busy, gap) for t in tasks)
+            and not (shared and (busy or len(tasks) > 1))
+            and fits_capacity(case, tasks))
 
 
 def events(case, answer, expected):
@@ -71,8 +77,7 @@ def events(case, answer, expected):
             allowed.add("occupied")
         if task != "C" and shared and seen.intersection("AB"):
             allowed.add("competition")
-        cost = costs[task]
-        if slots <= 0 or budget <= 0 or cost > budget:
+        if not fits_capacity(case, [*selected, task]):
             allowed.add("capacity")
         for code in codes:
             if code not in allowed:
