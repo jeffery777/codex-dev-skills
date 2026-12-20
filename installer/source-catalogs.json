@@ -83418,7 +83418,7 @@
     },
     {
       "catalog_sha256": "29a0a80f29da13d574b1d5f86535862d9a267b1be4010e9effb41110bb9a68bd",
-      "reviewed_revision": "8be88d6a1e35b0380689c91edc1a628a24b0a55b",
+      "reviewed_revision": "63d3cafa67aafd940d62386f02d2775245976f70",
       "version": "0.48.0",
       "core": {
         "repository": "jeffery777/engineering-workflow-core",
@@ -84614,7 +84614,7 @@
                   "executable": false
                 },
                 "scripts/evidence_assessment.py": {
-                  "sha256": "fcaaec2f9d55aa64ad95e95abff81a93d5f7d163c8032b5e203a8541f5982455",
+                  "sha256": "895a9c0808c39073ac8d1e0bfe50fc16609abbdecb4fe41479d88a56b514453b",
                   "executable": false
                 },
                 "scripts/evidence_graph.py": {
