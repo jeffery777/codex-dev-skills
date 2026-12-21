@@ -75,7 +75,7 @@ def full_reference(s, history, now=NOW):
         elif event["kind"] == "handoff":
             del occupied[name]
         elif "paths" in data:
-            occupied[name] = data["paths"]
+            occupied[name] = data
     graph = s.frame["evidence"]
     valid = {r["target"] for r in graph["receipts"] if r["state"] == "PASS"
              and r["binding"]["head"] == eg.digest(s.frame["head"])}
@@ -86,6 +86,24 @@ def full_reference(s, history, now=NOW):
         for a, relation, b in graph["edges"]:
             if relation == "depends_on" and b not in valid:
                 valid.discard(a)
+    # Handoff releases the historical claim only. Rebuild current occupancy separately.
+    active = {k for k, node in s.nodes.items() if node["status"] in ("in_progress", "reviewing")}
+    claimed = {k for k, node in s.nodes.items()
+               if node["owner"] or {"claimed", "expired-claim"}.intersection(node["reasons"])}
+    busy = active | claimed | set(occupied)
+    paths, locks = {}, {}
+    for name, task in tasks.items():
+        current = task["scope"]["in"]
+        held = occupied.get(name, {})
+        prior = held.get("paths", current)
+        paths[name] = set(current + prior) if current and prior and not any(" " in x for x in prior) else set()
+        locks[name] = set(roles[name]["locks"] + held.get("locks", []))
+
+    def conflict(a, b):
+        return (not paths[a] or not paths[b] or bool(paths[a] & paths[b] or locks[a] & locks[b])
+                or roles[a]["role"] == roles[b]["role"] == "writer")
+
+    holders = {k: sorted(other for other in busy - {k} if conflict(k, other)) for k in tasks}
     done, blocked = set(), set()
     for name, role in roles.items():
         keys = role["required"]
@@ -97,7 +115,7 @@ def full_reference(s, history, now=NOW):
                 and role["read_only"] is (role["role"] != "writer")
                 and (role["role"] == "reviewer" or tasks[name].get("kind") != "review")
                 and (role["role"] != "reviewer" or role["independent"] is True)
-                and name not in occupied and not unresolved
+                and name not in busy and not unresolved
                 and (name not in pending or effects[pending[name]] == "success")):
             done.add(name)
         if (not role["permission"] or not role["qualified"] or unresolved or keys is None
@@ -105,37 +123,39 @@ def full_reference(s, history, now=NOW):
             blocked.add(name)
         if any(state == "success" and pending.get(name, op) == op for op, state in effects.items()):
             blocked.add(name)
-        for writer, paths in occupied.items():
-            if (role["role"] == "writer" or not paths or any(" " in path for path in paths)
-                    or set(paths + tasks[writer]["scope"]["in"]).intersection(tasks[name]["scope"]["in"])):
-                blocked.add(name)
+        if name in claimed or holders[name]:
+            blocked.add(name)
     for _ in tasks:
         done = {k for k in done if set(tasks[k]["dependencies"]) <= done}
     slots, budget = (v[0] - sum(v[1:]) for v in (s.frame["slots"], s.frame["budget"]))
     states, unmet = {}, {}
-    writer_selected = False
+    selected, competing = [], {}
     for name in sorted(tasks):
         unmet[name] = sorted(set(tasks[name]["dependencies"]) - done)
-        writer = roles[name]["role"] == "writer"
-        if s.nodes[name]["status"] in {"done", "accepted"}:
+        competing[name] = [prior for prior in selected if conflict(name, prior)]
+        if s.nodes[name]["status"] in {"done", "accepted", "cancelled"}:
             states[name] = "closed"
+        elif name in active:
+            states[name] = "active"
         elif name in blocked or unmet[name]:
             states[name] = "blocked"
-        elif not slots or not budget or (writer and writer_selected):
+        elif not slots or not budget or competing[name]:
             states[name] = "defer"
         else:
-            writer_selected |= writer
+            selected.append(name)
             states[name] = "selected"
             slots -= 1
             budget -= 1
-    return states, unmet, slots, budget
+    return states, unmet, slots, budget, holders, competing
 
 
 class Recovery(unittest.TestCase):
     def compare_reference(self, result, expected):
         self.assertEqual(({k: v["state"] for k, v in result["tasks"].items()},
                           {k: v["unmet"] for k, v in result["tasks"].items()},
-                          result["slots_left"], result["budget_left"]), expected)
+                          result["slots_left"], result["budget_left"],
+                          {k: v["occupied"] for k, v in result["tasks"].items()},
+                          {k: v["competing"] for k, v in result["tasks"].items()}), expected)
 
     def verify(self, s, expected, history=(), before=None):
         oracle = full_reference(s, history)
@@ -406,7 +426,7 @@ class Recovery(unittest.TestCase):
         with self.assertRaises(eg.Invalid):
             run(s, history, removed)
         s.nodes["T2"]["owner"] = "B"
-        self.assertNotIn("T2", run(s, history, removed)["selected"])
+        self.verify(s, ["T0", "T1"], history, removed)
         for occupied in (0, 1):
             reader = scenario()
             reader.frame["slots"][2] = occupied
@@ -417,6 +437,23 @@ class Recovery(unittest.TestCase):
         writer.roles["T2"].update(role="writer", read_only=False)
         held = run(writer, history[:-1])
         self.assertIn("await-handoff", held["tasks"]["T2"]["reasons"])
+
+    def test_current_occupancy_after_handoff(self):
+        history = events("lost", "stopped", "observed", "handoff")
+        s = self.writer()
+        s.nodes["T0"].update(owner="B", reasons=["claimed"])
+        held = self.verify(s, ["T1"], history)["checkpoint"]
+        for state in ("in_progress", "reviewing"):
+            s.nodes["T0"].update(status=state, owner=None, reasons=["state:" + state])
+            self.verify(s, ["T1"], history, held)
+        s.nodes["T0"].update(status="ready", owner="B", reasons=["expired-claim"])
+        s.roles["T0"]["locks"] = s.roles["T1"]["locks"] = ["database"]
+        locked = self.verify(s, [], history, held)["checkpoint"]
+        s.nodes["T0"].update(owner=None, reasons=[])
+        s.frame["slots"][2] = 0
+        released = self.verify(s, ["T0"], history, locked)
+        self.assertEqual(released["affected"], ["T0", "T1", "T2"])
+        self.assertEqual(run(s, history)["tasks"]["T1"]["competing"], ["T0"])
 
     def test_definition_change_without_selection_change(self):
         for key, value in (("dod", ["different"]), ("verification", ["new check"]), ("priority", 2)):
