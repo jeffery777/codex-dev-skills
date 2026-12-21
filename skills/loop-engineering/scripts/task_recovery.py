@@ -234,8 +234,8 @@ def prepare(packet, frame, nodes, rows, busy, parents, tail, objective, expired,
             require(task in rows)
             holds[task].add("operation-" + outcome)
     for task, (stage, owner) in workers.items():
-        # Closed results have their own verified origin, even when an ID is reused.
-        if stage == "handoff" and (task not in rows or (task in closed and not nodes[task]["owner"])):
+        # A completed transfer constrains current occupancy, not future idle tasks.
+        if stage == "handoff" and task not in busy:
             continue
         require(task in rows and rows[task]["role"] == "writer")
         if nodes[task]["owner"]:

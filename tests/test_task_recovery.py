@@ -367,6 +367,57 @@ class Recovery(unittest.TestCase):
         changed = self.verify(reader, ["T0", "T1"], history, report["checkpoint"])
         self.assertEqual(changed["invalidated"]["T2"]["reasons"], ["qualified"])
 
+    def test_reintroduced_idle_task_after_writer_transfer(self):
+        history = events("lost", "stopped", "observed", "handoff")
+        for event in history:
+            event["task"] = "T2"
+        s = scenario()
+        s.nodes["T2"].update(status="done", reasons=["state:done"])
+        s.criterion("verified", "PASS")
+        s.roles["T2"].update(role="writer", read_only=False, required=["verified"])
+        old = self.verify(s, ["T0", "T1"], history)["checkpoint"]
+        removed = self.verify(scenario(2), ["T0", "T1"], history, old)["checkpoint"]
+        ready = self.verify(scenario(), ["T0", "T1", "T2"], history, removed)
+        self.assertEqual(ready["workers"]["T2"], "handoff")
+        self.assertEqual(ready["affected"], ["T2"])
+        replayed = self.verify(scenario(), ["T0", "T1", "T2"], history, ready["checkpoint"])
+        self.assertEqual(replayed["affected"], [])
+        for outcome in ("unknown", "partial", "success", "absent"):
+            attempts = events("lost", "stopped", "observed", "handoff", "attempt", outcome)
+            for event in attempts:
+                event["task"] = "T2"
+            expected = ["T0", "T1", "T2"] if outcome == "absent" else ["T0", "T1"]
+            result = self.verify(scenario(), expected, attempts, ready["checkpoint"])
+            self.assertEqual(result["operations"]["O"], outcome)
+        for state in ("planned", "blocked", "cancelled"):
+            s = scenario()
+            s.nodes["T2"].update(status=state, reasons=["state:" + state])
+            self.assertEqual(run(s, history, removed)["selected"], ["T0", "T1"])
+        for state in tc.ACTIVE:
+            s = scenario()
+            s.nodes["T2"]["status"] = state
+            s.frame["slots"][2] = 1
+            with self.assertRaises(eg.Invalid):
+                run(s, history, removed)
+        s = scenario()
+        s.roles["T2"].update(role="writer", read_only=False)
+        s.frame["slots"][2] = 1
+        s.nodes["T2"].update(owner="C", reasons=["claimed"])
+        with self.assertRaises(eg.Invalid):
+            run(s, history, removed)
+        s.nodes["T2"]["owner"] = "B"
+        self.assertNotIn("T2", run(s, history, removed)["selected"])
+        for occupied in (0, 1):
+            reader = scenario()
+            reader.frame["slots"][2] = occupied
+            with self.assertRaises(eg.Invalid):
+                run(reader, history[:-1])
+        writer = scenario()
+        writer.frame["slots"][2] = 1
+        writer.roles["T2"].update(role="writer", read_only=False)
+        held = run(writer, history[:-1])
+        self.assertIn("await-handoff", held["tasks"]["T2"]["reasons"])
+
     def test_definition_change_without_selection_change(self):
         for key, value in (("dod", ["different"]), ("verification", ["new check"]), ("priority", 2)):
             with self.subTest(key=key):
