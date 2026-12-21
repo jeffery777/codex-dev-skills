@@ -191,6 +191,12 @@ installer。新 receipt 綁定完整 targets 與每檔內容；舊 `installed.js
 分支與提交後才能接手。Desktop 建立話題需要使用者明確要求，跨話題傳訊也須明確許可。
 安裝不授權派送。沒有下一項工作就結束，沒有可靠的交接效益資料則先在原話題重新核對。
 
+| 要查的內容 | 入口 |
+|---|---|
+| 階段與架構原則 | [Roadmap](docs/roadmap.md) · [P7 詳細計畫](docs/plans/evidence-improvement.md) |
+| 接手與協作 | [交接查核](docs/handoff.md) · [代理分工](docs/agent-collaboration.md) |
+| 更名與開發流程 | [遷移規劃](docs/plans/evidence-improvement.md#候選名稱遷移及交接) · [貢獻指引](CONTRIBUTING.md) |
+
 **優先沿用當次已提供、語意相符的原生能力。** Subagents 與獨立 thread/session 是
 兩種生命週期；不要為已原生的建立、派工、等待與結果回傳再加一層控制器。
 `desktop-thread-delegation` 只處理共享編排已選定的任務去向，不負責選下一項工作。
