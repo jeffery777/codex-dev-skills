@@ -5,7 +5,39 @@
 首輪依照[九階段路線與首輪實作計畫](plans/graph-engineering.md)推進 P0～P3。
 接手前先核對[能力與比較基準](plans/graph-baseline.md)及各階段的驗收證據。
 P0 補充 S1～S4 安全基準。P3 正式交付前依[操作與驗收清單](plans/graph-baseline.md)逐項核對資料保密、程式與文件、API 與 Agent、安裝與供應鏈。
-接續依[P4 證據圖實作與驗收計畫](plans/evidence-graph.md)分批驗證。首輪計畫的「P4～P8 僅規劃」描述當時範圍。P5 依[任務協調計畫](plans/task-coordination.md)比較建議，不實際派工。P6 依[動態重排與恢復計畫](plans/task-recovery.md)核對變更、失敗與交接。P7～P8 保留為後續方向。以下版本與個別議題記錄保留原有脈絡。
+[P4 證據圖](plans/evidence-graph.md)核對證據失效，[P5 任務協調](plans/task-coordination.md)比較可行選項，[P6 恢復](plans/task-recovery.md)核對失敗、交接與重算。這些離線建議不實際派工。首輪計畫保留原有九階段與當時範圍。P6.0 仍是契約核對。
+
+### 六項架構原則
+
+目標是降低貢獻門檻與維護成本。共用規則只在權威來源維護，平台介面負責轉接。以下是設計與驗收目標，未驗證的平台不得標為已支援。
+
+1. **平台獨立性**　單裝 Codex 或 Antigravity 即可走該端支援的流程，無須另一端的帳號、訂閱或憑證。核心保留獨立 CLI。
+2. **模型獨立性**　核心不依賴 Astra、Neon、Persistent 或固定推理強度。平台介面處理選模、資格與派工，缺合格者須說明原因並阻擋相依操作。
+3. **選擇性安裝**　核心、MCP、各平台 Adapter 按需組合。未選端不安裝、不讀設定、不要求登入。更新、回退與移除保留其他端及非受管資料。
+4. **離線可測試**　核心可用合成資料、模擬能力與版本化契約共用測試，不需網路、AI、金鑰或 MCP。線上整合另驗。
+5. **協作可選性**　貢獻者可單端或不用 AI 開發與測試。Reason Network 和雙端協作均為選配。維護團隊補齊缺少的支援端驗證。
+6. **治理一致性**　相同輸入、政策、能力與證據須產生相同判定及拒絕理由。保留必要獨立審查、S1～S4、適用的 Security Diff Scan 及完整最新提交合併審查。
+
+### P7～P11 的決策順序
+
+持續運算決定何時繼續，Loop 規範權限與停止，Graph 核對依賴與證據。分開量測各層效益。以下分工須先核實能力、權限及可分享範圍。
+
+| 階段與前置 | 任務與離開條件 |
+|---|---|
+| P7 前置決策 | 跨平台工程治理、任務編排與證據追蹤的首選名稱為 **Agent Delivery Steward**（`agent-delivery-steward`），備選 Dev Workflow Steward。新模組採中性命名，保留既有識別。此處僅記錄候選，不代表更名或平台支援公告。 |
+| [P7 以證據改善流程](plans/evidence-improvement.md)，依 P2、P4、P6 | A 從失敗與成本提出 V3-A 提案，B 在 V3-B 隔離重播，C 盲評、拒絕退化並獨立決策，D 封存及回退。評估提示精簡、人工續行與圖建議。原生 Persistent 選配且預設零支出，完全排除 Responses API 24h Persistent。 |
+| P8 選用基礎設施，依 P7 各項證據 | 對照現狀及 CLI，分別評估 MCP、記憶、資料庫、跨專案協調、事件喚醒及排程的效益、資料邊界、權限、維護、復原與退出成本。獲准後才做雙端有界原型。不預建 MCP 或常駐服務，可全數不採用。通過採納決策及名稱查核後才考慮公開新品牌。 |
+| P9 僅實作 P8 通過的項目 | 先固定共用契約，再並行開發共用判定、薄 stdio MCP 與平台介面。按用途分組，核對 CLI 與 MCP 的版本化 JSON、唯讀圖、可行與受阻原因、證據漂移、恢復預覽和帳本稽核。MCP 不派工、寫入、自授權或自動重試，HTTP 另評。各端須通過最小契約、隔離安裝、升級、回復與再升級。 |
+| P10 雙端整合，依 P9 | 各端獨立驗收後再做跨端盲評。驗引導、能力、權限、模型路由、原生工具與派工界線。兩個 stdio 程序不得假設共享記憶。驗交接、唯一寫入者、在途結果及缺能力阻擋。與 P7 比較同一規則修改點、重複碼、測試工時及總維護成本，再決定正式支援範圍。 |
+| P11 選配第三平台，依 P10 與實際需求 | 優先在 Grok Build 驗同一 MCP，只補實測缺口，重跑既有端相容測試。需要改共用契約時另案，無需求即止。 |
+
+固定 Core 提供 Markdown 契約，專案帳本保存事實，共用 CLI 實作判定。[Desktop adapter V2](runtime-adapter-v2.md) 只描述設計邊界。MCP 連通無法證明自動喚醒或強制執行。
+
+Codex 統籌共用判定、Codex Adapter 及整合發行。Antigravity 端自 P7 參與能力盤點、介面設計及資格核對，後續負責該端原型與 Adapter。雙方每個工作包同時只有一位寫入者。長期優先評估獨立 clone，保留同機共用 clone 配獨立 worktree 的方案。
+
+P7 將以雙向案例比較兩種模式。對已支援跨端的共用判定介面、安全或安裝契約重大變更，評估同版雙重獨立審查。提交前核對實際候選與必要掃描，推送前核對提交物件、完整範圍及目的地，PR 另做完整最新提交合併審查。詳見 [P7 的協作與證據驗收](plans/evidence-improvement.md#協作模式與放行證據)。此計畫不修改現行政策、權限或工具設定。
+
+以下版本與個別議題記錄保留原有脈絡。
 
 This roadmap is intentionally small and adaptive. `codex-dev-skills` evolves from real project maintenance needs: add or revise skills when repeated work proves that a workflow, policy, template, review primitive, or formal gate adapter should be reusable.
 
