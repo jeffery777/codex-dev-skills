@@ -127,22 +127,28 @@ def check_native_sizes(raw, objects, data):
 
 
 def decode(raw, *, native_root=None):
+    objects = []
+    value = decode_json(raw, objects=objects)
+    if len(raw) > 131072:
+        require(native_root is None or isinstance(value, dict))
+        check_native_sizes(raw, iter(objects), value if native_root is None else value.get(native_root))
+    return value
+
+
+def decode_json(raw, *, objects=None):
+    """Strict JSON for non-evidence documents. Evidence envelopes use decode."""
     require(len(raw) <= LIMIT)
     try:
-        objects = []
-
         def remember(pairs):
             obj = unique(pairs)
-            objects.append(obj)
+            if objects is not None:
+                objects.append(obj)
             return obj
 
         value = json.loads(raw.decode("utf8"), object_pairs_hook=remember,
                            parse_constant=lambda _: require(False))
     except (ValueError, RecursionError):
         raise Invalid("invalid-json") from None
-    if len(raw) > 131072:
-        require(native_root is None or isinstance(value, dict))
-        check_native_sizes(raw, iter(objects), value if native_root is None else value.get(native_root))
     stack = [(value, 1)]
     while stack:
         obj, depth = stack.pop()

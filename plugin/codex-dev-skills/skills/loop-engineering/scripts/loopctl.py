@@ -727,14 +727,20 @@ def command_graph(args: argparse.Namespace) -> int:
         initial_view = result.copy()
         result["ledger_sha256"] = bindings[path][-1]
         result["manifest_sha256"] = source["task_manifest_sha256"]
-        if getattr(args, "command", None) == "coordinate":
+        if getattr(args, "command", None) in {"coordinate", "recover"}:
             import task_coordination as coordination
             snapshot = pathlib.Path(os.path.abspath(args.snapshot))
             coordination.eg.sha(args.snapshot_sha256)
             frame = coordination.eg.decode(read(snapshot, args.snapshot_sha256, "snapshot"),
                                            native_root="evidence")
+            recovery = None
+            if args.command == "recover":
+                coordination.eg.sha(args.recovery_sha256)
+                recovery_path = pathlib.Path(os.path.abspath(args.recovery))
+                packet = coordination.eg.decode_json(read(recovery_path, args.recovery_sha256, "recovery"))
+                recovery = (packet, args.events_sha256)
             result = coordination.compare(frame, doc, manifest, definitions, result,
-                                          args.protected_history_sha256, _trusted_current_time())
+                                          args.protected_history_sha256, _trusted_current_time(), recovery=recovery)
         buffer = io.StringIO()
         for chunk in json.JSONEncoder(sort_keys=True, ensure_ascii=True, indent=2).iterencode(result):
             task_graph.require(buffer.tell() + len(chunk) <= 8 * 1024 * 1024)
@@ -746,16 +752,20 @@ def command_graph(args: argparse.Namespace) -> int:
             _, current = _bound_contract_bytes(target, root, previous[-1], "graph input")
             task_graph.require(current == previous)
         _verify_git_source(path, doc, root)
-        if getattr(args, "command", None) == "coordinate":
+        if getattr(args, "command", None) in {"coordinate", "recover"}:
             now = _trusted_current_time()
             task_graph.require(coordination.instant(frame["observed"]) <= now < coordination.instant(frame["expires"]))
             task_graph.require(task_graph.project(doc, manifest, definitions, "show", None, now) == initial_view)
+            if recovery:
+                expired = sorted(coordination.eg.digest(k) for k, v in packet["deadlines"].items()
+                                 if v is not None and coordination.instant(v) <= now)
+                task_graph.require(expired == result["recovery"]["expired"])
     except (OSError, ValueError, RuntimeError, KeyError, IndexError, TypeError,
             AttributeError, OverflowError, RecursionError, subprocess.SubprocessError):
         render({"status": "invalid", "error": "check graph input, repository binding and replay"})
         return 2
     if args.format == "markdown":
-        title = "Task coordination" if getattr(args, "command", None) == "coordinate" else "Task graph"
+        title = "Task coordination" if getattr(args, "command", None) in {"coordinate", "recover"} else "Task graph"
         print(f"### {title} (advisory)\n\n```json\n" + text + "\n```")
     else:
         print(text)
@@ -1966,6 +1976,11 @@ def main(argv: list[str] | None = None) -> int:
     coordinate.add_argument("--protected-history-sha256", required=True)
     coordinate.add_argument("--format", choices=("json", "markdown"), default="json")
     coordinate.set_defaults(operation="show", task=None)
+    recover = subparsers.add_parser("recover", help="Replay pinned recovery events without dispatch",
+                                     parents=[coordinate], add_help=False)
+    recover.add_argument("--recovery", type=pathlib.Path, required=True)
+    recover.add_argument("--recovery-sha256", required=True)
+    recover.add_argument("--events-sha256", required=True)
     graph = subparsers.add_parser("graph", help="Inspect an audited ledger without dispatch")
     graph.add_argument("operation", choices=task_graph.OPERATIONS)
     graph.add_argument("path", type=pathlib.Path)
@@ -1997,7 +2012,7 @@ def main(argv: list[str] | None = None) -> int:
     apply_event.add_argument("--authorization-receipt-sha256")
     apply_event.add_argument("--protected-history-sha256")
     args_in = sys.argv[1:] if argv is None else argv
-    if args_in[:1] == ["coordinate"]:
+    if args_in[:1] in (["coordinate"], ["recover"]):
         try:
             with contextlib.redirect_stderr(io.StringIO()):
                 args = parser.parse_args(args_in)
@@ -2013,7 +2028,7 @@ def main(argv: list[str] | None = None) -> int:
             return command_validate(args.path)
         if args.command == "status":
             return command_status(args.path)
-        if args.command in {"graph", "coordinate"}:
+        if args.command in {"graph", "coordinate", "recover"}:
             return command_graph(args)
         if args.command == "audit":
             return command_audit(args.path, args.manifest, args.repo_root)

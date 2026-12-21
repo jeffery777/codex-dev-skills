@@ -110,7 +110,7 @@ def inspect_task(item, node, resources, graph, evidence, *, review_task=False):
                 blocked=blocked, unknown=unknown, gaps=gaps)
 
 
-def compare(frame, doc, manifest, definitions, view, history_sha, now):
+def compare(frame, doc, manifest, definitions, view, history_sha, now, *, recovery=None):
     eg.exact(frame, "version head ledger manifest repo diff policy observed expires receipts evidence tasks slots budget external")
     eg.require(frame["version"] == VERSION)
     for field in ("repo", "diff", "policy", "ledger", "manifest"):
@@ -135,7 +135,13 @@ def compare(frame, doc, manifest, definitions, view, history_sha, now):
                 eg.require(v == frame[k])
             if k in {"revision", "head"}:
                 eg.require(v == eg.digest(frame["head"]))
-    evidence = assess(graph)
+    expired = set()
+    if recovery is not None:
+        packet, tail = recovery
+        deadlines = packet["deadlines"]
+        eg.require(isinstance(deadlines, dict) and deadlines.keys() == graph.targets.keys())
+        expired = {key for key, value in deadlines.items() if value is not None and instant(value) <= now}
+    evidence = assess(graph, expired=expired)
     originals = {t["id"]: t for t in manifest["tasks"]}
     rows, busy = {}, {}
     for name, node in nodes.items():
@@ -147,6 +153,21 @@ def compare(frame, doc, manifest, definitions, view, history_sha, now):
         if node["owner"] or node["status"] in ACTIVE:
             busy[name] = row
 
+    parents, _, order = task_graph.topology(definitions)
+    unsatisfied = set()
+    if recovery is not None:
+        import task_recovery
+        bindings = task_recovery.definition_digests(originals, frame["manifest"])
+        unsatisfied, report = task_recovery.prepare(
+            packet, frame, nodes, rows, busy, parents, tail,
+            eg.digest(doc["ledger"]["objective_id"]), expired, bindings)
+    else:
+        for name in order:
+            node, row = nodes[name], rows[name]
+            if (node["status"] not in {"done", "accepted"} or row["gaps"]
+                    or set(node["reasons"]) - {"state:done", "state:accepted"}
+                    or any(p in unsatisfied for p in parents[name])):
+                unsatisfied.add(name)
     slots, budget = remaining(frame["slots"]), remaining(frame["budget"])
     if slots is not None:
         eg.require(frame["slots"][2] >= len(busy))
@@ -165,14 +186,7 @@ def compare(frame, doc, manifest, definitions, view, history_sha, now):
                                               locks={k.lower() for k in locks})
         if slots is not None:
             eg.require(frame["slots"][2] == len(busy))
-    selected, result, unsatisfied = [], {}, set()
-    parents, _, order = task_graph.topology(definitions)
-    for name in order:
-        node, row = nodes[name], rows[name]
-        if (node["status"] not in {"done", "accepted"} or row["gaps"]
-                or set(node["reasons"]) - {"state:done", "state:accepted"}
-                or any(p in unsatisfied for p in parents[name])):
-            unsatisfied.add(name)
+    selected, result = [], {}
     for name in sorted(nodes):
         node, row = nodes[name], rows[name]
         blocked, unknown, later = row["blocked"], row["unknown"], set()
@@ -211,6 +225,16 @@ def compare(frame, doc, manifest, definitions, view, history_sha, now):
                             cost=row["cost"], criteria=row["criteria"], next_checks=row["next_checks"],
                             occupied=occupied,
                             unmet=unmet, competing=competing, before=before, after=[slots, budget])
-    return dict(version=VERSION, advisory_only=True, authorization_granted=False, parallel_safe=False,
+    output = dict(version=VERSION, advisory_only=True, authorization_granted=False, parallel_safe=False,
                 runtime_verified=False, selected=selected, tasks=result,
                 slots_left=slots, budget_left=budget, snapshot=eg.digest(frame))
+    if recovery is not None:
+        for name, operation in packet["pending"].items():
+            result[name]["pending_operation"] = operation
+        task_recovery.decisions(report, packet["before"], result, bindings)
+        report["invalidated"] = {
+            k: dict(criteria=row["criteria"], reasons=sorted(row["gaps"]))
+            for k, row in rows.items() if row["gaps"]
+        }
+        output.update(version=task_recovery.VERSION, recovery=report)
+    return output
