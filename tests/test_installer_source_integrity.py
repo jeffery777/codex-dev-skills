@@ -842,7 +842,7 @@ exec "''' + real + '''" "$@"
                 inventory.check_payload(receipt["artifacts"], self.roots)
 
     def test_v0500_recovery_and_source(self):
-        revision = "5669f61a4ad1134b6e760eb32ad9b0f0c157e3f8"
+        revision = "5e594286b36bd05b3d1017edc14b6812ac79ddea"
         # Compare reviewed catalog history to the PR base, before the first candidate mapping.
         baseline = "1e77d1e606a823d18eb94ea13a59de36b819360a"
         prior = json.loads(subprocess.check_output(
