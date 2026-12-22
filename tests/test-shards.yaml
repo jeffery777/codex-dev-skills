@@ -206,6 +206,7 @@ shards:
       - tests.test_memory_governance_pressure_pool
       - tests.test_improvement_proposal
       - tests.test_p7_offline
+      - tests.test_p7_replay
       - tests.test_improvementctl
       - tests.test_lesson_candidates_contract
   - id: w07
