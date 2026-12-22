@@ -1,0 +1,15 @@
+{
+  "source": "80bbdbadda4427007133e59074977a30605e9a4c",
+  "base": "1e77d1e606a823d18eb94ea13a59de36b819360a",
+  "head": "9bff6dd1bcbad07581b9929e0c877898b1a8a7a1",
+  "cutoff": "2026-12-21T06:52:26Z",
+  "environment": {
+    "runtime_surface": "codex-desktop", "os_family": "macos", "architecture": "arm64",
+    "python": {"major": 3, "minor": 12}, "execution_mode": "current-session",
+    "sandbox_mode": "workspace-write", "redaction_applied": true, "prohibited_fields_present": false
+  },
+  "baseline": {"bytes": 209781, "sha256": "df77e677f7ecec68c1c171da17b76aee0882b92cbc1f0a843cd63ec0011a5feb", "repeated_bytes": 33543},
+  "candidate": {"bytes": 176853, "sha256": "322fef15a3e05149d14d69b65c44c33da95e4be82b4a042150dcd6d842f8e37b", "repeated_bytes": 0},
+  "mirrors": 7,
+  "restored_sha256": "df77e677f7ecec68c1c171da17b76aee0882b92cbc1f0a843cd63ec0011a5feb"
+}

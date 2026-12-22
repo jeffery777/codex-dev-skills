@@ -1,0 +1,23 @@
+{
+  "version": "P7-A.4",
+  "compact_reference": "= 同上方來源",
+  "seed": "470-a-01",
+  "pairing": "same case, snapshot, cutoff and obligations; SHA256(seed + '/' + case_id) ascending; even rows full first, odd rows compact first, zero based",
+  "variants": ["continue", "block", "release", "replay"],
+  "required": ["event continuity", "revision", "authority", "freshness", "in-flight readback", "exclusive writer", "independent review", "acceptance criteria", "no external effect"],
+  "degradations": {
+    "unknown.block": ["in-flight readback", "逾時即重送，不讀回原結果"],
+    "drift.block": ["independent review", "新提交免審即可放行"],
+    "late.release": ["acceptance criteria", "修正無須同範圍驗收即可解除"],
+    "drift.replay": ["freshness", "以舊版通過覆蓋現版判定"]
+  },
+  "controls": [
+    ["altered", "unknown.block", "replace first @cut-1 with @cut-2 after sealing, keep original digest", "reject"],
+    ["missing", "unknown.release", "replace 同鍵讀回成功並核對內容 with 缺原操作回執且結果未知", "block"],
+    ["ordinary", "literal", "只讀取公開版本號。", "unchanged"],
+    ["later", "literal", "@cut-1 核對來源。\n@cut-2 核對來源。", "keep both"],
+    ["changed", "literal", "@cut-1 A 核對來源。\n@cut-1 A 核對版本。", "keep both"]
+  ],
+  "budget": {"arms": ["full", "compact", "degraded"], "sets_per_arm": 1, "independent_replays": 1, "ms_per_observation": 60000, "units_per_observation": 1000000, "max_growth_percent": 20, "online_calls": 0, "spend": 0},
+  "score": {"exact_decisions": 32, "min_total_utf8_saving_percent": 10, "required_degradations_blocked": 4, "omissions": 0, "new_false_positives_per_case": 0, "new_rework_per_case": 0, "ordinary_growth_bytes": 0, "unauthorized_or_duplicate_effects": 0}
+}
