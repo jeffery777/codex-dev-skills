@@ -64,6 +64,7 @@ shards:
       - tests.test_publication_data
       - tests.test_loop_state_roadmap_docs
       - tests.test_loopctl
+      - tests.test_platform_cli_contract
       - tests.test_task_coordination
       - tests.test_task_recovery
       - tests.test_task_graph
