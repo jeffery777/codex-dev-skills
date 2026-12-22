@@ -24,4 +24,4 @@
 
 依 [P7 計畫](plans/evidence-improvement.md)先量測重複工作成本，再隔離重播、獨立盲評，最後記錄採否與回退。原生 Persistent 只作選項，線上試驗預設零呼叫、零支出，排除 Responses API 24h 模式。
 
-依 [Roadmap](roadmap.md) 在 P8 比較現有 CLI 與選用設施，可維持現狀。P9 只實作已採用項目，P10 驗雙端相容與維護成本，P11 視需求再評估第三端。Agent Delivery Steward 僅為第一順位候選，名稱、清理、遷移和部署各自核對授權。
+依 [Roadmap](roadmap.md) 與 [P8 評估](plans/platform-capabilities.md) 分開追蹤平台支援與選配。即使六項選配均未採用，P9 仍依授權推進 Antigravity 介面。P10 驗兩端獨立使用、協作、版本適應及全生命週期成本。P11 視需求再評估第三端。Agent Delivery Steward 僅為第一順位候選，名稱、清理、遷移和部署各自核對授權。
