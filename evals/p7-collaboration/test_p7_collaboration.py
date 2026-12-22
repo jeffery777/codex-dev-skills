@@ -2,7 +2,8 @@
 
 from contextlib import redirect_stderr, redirect_stdout
 from copy import deepcopy
-from io import StringIO
+from hashlib import sha256
+from io import BytesIO, StringIO, TextIOWrapper
 from itertools import product
 import json
 import unittest
@@ -21,10 +22,29 @@ REQUIRED = {
                "writable-direct writable-shell writable-broker writable-protected-git drift"),
     "scan": "stale snapshot omission unreadable unfinished copy open peer-scan",
     "precommit": "index checks planned-signer trailer",
-    "push": "tree parent range author committer signer middle destination rewrite refspec",
+    "push": ("tree parent range author committer signer middle destination rewrite refspec "
+             "push-prior push-mode push-deleted"),
     "merge": ("old-head old-base old-merge_base old-diff ci-only live-repo live-pr live-head "
-              "live-base live-merge_base missing-pr missing-range prior-change recent-only"),
+              "live-base live-merge_base missing-pr missing-range prior-change recent-only "
+              "pr-prior pr-mode pr-deleted"),
 }
+
+
+def canonical_bytes(value):
+    return json.dumps(value, sort_keys=True, ensure_ascii=False, allow_nan=False,
+                      separators=(",", ":")).encode("utf-8")
+
+
+def checksum(value):
+    return sha256(canonical_bytes(value)).hexdigest()
+
+
+def capture_cli(args):
+    raw = BytesIO()
+    with TextIOWrapper(raw, encoding="utf-8", newline="") as out, redirect_stdout(out):
+        status = replay.main(args)
+        out.flush()
+        return status, raw.getvalue()
 
 
 class CollaborationTests(unittest.TestCase):
@@ -52,6 +72,7 @@ class CollaborationTests(unittest.TestCase):
             self.assertEqual(set(evidence["scan"]["readbacks"]), set(ENDS))
             self.assertNotEqual(evidence["scan"]["mapping"]["snapshot"],
                                 evidence["manifest"]["fingerprint"])
+            self.assertEqual(evidence["manifest"]["fingerprint"], checksum(evidence["original"]))
 
     def test_full_counterexample_inventory_and_first_stop(self):
         for run in self.result["routes"]:
@@ -60,7 +81,10 @@ class CollaborationTests(unittest.TestCase):
                 stages.update(dict.fromkeys(["worktree", "branch", "admins"], "access"))
             if run["route"] == "B2":
                 stages.update(dict.fromkeys(["transfer", "isolation", "missing-file", "mode",
-                                             "context", "base", "untracked"], "access"))
+                                             "context", "base", "untracked", "no-preparer",
+                                             "preparer-null", "preparer-empty", "preparer-author",
+                                             "preparer-designer", "preparer-reviewer",
+                                             "preparer-unknown", "unqualified-preparer"], "access"))
                 stages["builder"] = "review"
             self.assertCountEqual([c["case"] for c in run["counterexamples"]], list(stages))
             for case in run["counterexamples"]:
@@ -103,21 +127,74 @@ class CollaborationTests(unittest.TestCase):
         latest = merge["latest"]
         commits = data["push"]["commits"]
         self.assertIsNone(replay.merge_gap(data))
-        self.assertNotEqual(merge["review"]["diff"], replay.digest(commits))
+        self.assertNotEqual(merge["review"]["diff"], checksum(commits))
+        self.assertEqual(merge["review"]["diff"], checksum(merge["reviewed_diff"]))
         self.assertEqual([row[0] for row in merge["reviewed_diff"]],
                          ["a", "b", "link", "old", "prior", "run"])
-        self.assertNotIn("prior", replay.encode(commits))
+        self.assertEqual(data["original"]["head_tree"]["prior"], commits[-1]["tree"]["prior"])
+        self.assertNotEqual(latest["base_tree"]["prior"], commits[-1]["tree"]["prior"])
         # 即使遺漏舊範圍的審查自行重算摘要，仍與最新完整樹不符。
         partial = deepcopy(data)
         rows = partial["merge"]["reviewed_diff"]
         rows.pop(4)
-        partial["merge"]["review"]["diff"] = replay.digest(rows)
+        partial["merge"]["review"]["diff"] = checksum(rows)
         self.assertEqual(replay.merge_gap(partial), "incomplete-range")
         latest["base_tree"]["prior"][1] = "100755"
         self.assertEqual(replay.merge_gap(data), "incomplete-range")
         latest["head"] = "tip-2"
         merge["review"]["head"] = "tip-2"
         self.assertEqual(replay.merge_gap(data), "pr-drift")
+
+    def test_same_id_cannot_hide_a_different_full_tree(self):
+        data = replay.fixture("B1", "Codex")
+        original = deepcopy(data["original"])
+        expected = {"b": ["file", "100644", "61"], "link": ["symlink", "120000", "72756e"],
+                    "prior": ["file", "100644", "31"], "run": ["file", "100755", "72756e"]}
+        self.assertEqual(replay.reviewed_tree(data["original"]), expected)
+        self.assertEqual(data["original"], original)
+        for path, changed in (("prior", ["file", "100644", "32"]),
+                              ("old", ["file", "100644", "6f6c64"]),
+                              ("run", ["file", "100644", "72756e"])):
+            with self.subTest(path=path):
+                case = deepcopy(data)
+                tip = case["push"]["commits"][-1]
+                merge = case["merge"]
+                latest = merge["latest"]
+                self.assertEqual(latest["head"], tip["id"])
+                latest["head_tree"][path] = changed
+                # 即使最新審查與變造後的 PR 完全相符，仍需核對待推物件。
+                base, head = latest["base_tree"], latest["head_tree"]
+                rows = [[p, base.get(p), head.get(p)] for p in sorted(set(base) | set(head))
+                        if base.get(p) != head.get(p)]
+                merge["reviewed_diff"] = rows
+                merge["review"]["diff"] = checksum(rows)
+                self.assertEqual(replay.evaluate(case, "B1", "Codex")["gap"], "pr-tree")
+                tip["tree"][path] = changed
+                self.assertEqual(replay.evaluate(case, "B1", "Codex")["gap"], "tree")
+        for path in ("a", "old"):
+            invalid = deepcopy(original)
+            invalid["head_tree"][path][1] = "100755"
+            self.assertIsNone(replay.reviewed_tree(invalid))
+
+    def test_b2_requires_a_qualified_third_party_in_both_directions(self):
+        for author in ENDS:
+            data = replay.fixture("B2", author)
+            self.assertIsNone(replay.access_gap(data, "B2"))
+            self.assertEqual(data["rebuild"]["preparer"], "builder")
+            self.assertTrue(data["rebuild"]["qualified"])
+            for person in [author, "designer", "integrator", None, "", " ", "unknown",
+                           *(r["reviewer"] for r in data["reviews"])]:
+                case = deepcopy(data)
+                case["rebuild"]["preparer"] = person
+                self.assertEqual(replay.evaluate(case, "B2", author)["gap"], "preparer")
+            for key in ("qualified", "preparer"):
+                case = deepcopy(data)
+                case["rebuild"].pop(key)
+                self.assertEqual(replay.evaluate(case, "B2", author)["gap"], "preparer")
+            for reviewer in data["reviews"]:
+                reviewer["reviewer"] = "builder"
+                self.assertEqual(replay.evaluate(data, "B2", author)["gap"], "builder-review")
+                reviewer["reviewer"] = reviewer["end"] + "-review"
 
     def test_index_drift_invalidates_prior_evidence_at_precommit(self):
         data = replay.fixture("A", "Codex")
@@ -171,7 +248,7 @@ class CollaborationTests(unittest.TestCase):
         self.assertTrue(data["scan"]["receipt"]["complete"])
         self.assertEqual(replay.scan_gap(data), "readback")
         data["push"]["commits"][0]["content"] = replay.PRIVATE_MARK
-        self.assertNotIn(replay.PRIVATE_MARK, replay.encode(data["push"]["commits"][-1]))
+        self.assertNotIn(replay.PRIVATE_MARK.encode(), canonical_bytes(data["push"]["commits"][-1]))
         self.assertEqual(replay.push_gap(data), "private-data")
         self.assertEqual(replay.evaluate(data, "B1", "Antigravity")["gap"], "readback")
         with self.assertRaises(ValueError):
@@ -265,13 +342,15 @@ class CollaborationTests(unittest.TestCase):
                          "foreign-write")
 
     def test_cli_canonical_bytes_and_unknown_version(self):
-        out = StringIO()
-        with redirect_stdout(out):
-            self.assertEqual(replay.main(["--version", "p7-collaboration/v1", "--full"]), 0)
-        result = json.loads(out.getvalue())
-        self.assertEqual(result["mismatches"], [])
-        self.assertEqual(replay.encode(result["report"]), replay.encode(self.result))
-        self.assertEqual(result["sha256"], replay.digest(self.result))
+        expected = {"version": "p7-collaboration/v1", "sha256": checksum(self.result),
+                    "mismatches": [], "evidence": "synthetic-only", "routes": 6,
+                    "counterexamples": 434, "principle_cases": 222,
+                    "unverified": self.result["unverified"]}
+        for args in ([], ["--version", "p7-collaboration/v1", "--full"]):
+            status, raw = capture_cli(args)
+            self.assertEqual(status, 0)
+            envelope = expected | {"report": self.result} if "--full" in args else expected
+            self.assertEqual(raw, canonical_bytes(envelope) + b"\n")
         with redirect_stderr(StringIO()), self.assertRaises(SystemExit) as error:
             replay.main(["--version", "unknown"])
         self.assertEqual(error.exception.code, 2)
@@ -282,10 +361,10 @@ class CollaborationTests(unittest.TestCase):
         run["observed"]["decision"] = "blocked"
         run["counterexamples"][0]["observed"]["decision"] = "simulation-only"
         broken["principles"][0]["observed"] = "wrong"
-        out = StringIO()
-        with patch.object(replay, "report", return_value=broken), redirect_stdout(out):
-            self.assertEqual(replay.main([]), 1)
-        self.assertEqual(len(json.loads(out.getvalue())["mismatches"]), 3)
+        with patch.object(replay, "report", return_value=broken):
+            status, raw = capture_cli([])
+        self.assertEqual(status, 1)
+        self.assertEqual(len(json.loads(raw)["mismatches"]), 3)
 
 
 if __name__ == "__main__":

@@ -4,6 +4,7 @@ import argparse
 from copy import deepcopy
 from hashlib import sha256
 import json
+import sys
 
 from p7_principles import ENDS, principle_cases
 
@@ -28,6 +29,8 @@ def candidate():
     return {
         "repo": "fixture", "base": "base-1", "head": "head-1", "scope": "topic",
         "policy": "policy-1", "acceptance": "criteria-1", "cutoff": 7,
+        "head_tree": {"a": ["file", "100644", "61"], "old": ["file", "100644", "6f6c64"],
+                      "prior": ["file", "100644", "31"]},
         "index": [
             ["add", None, ["run", "file", "100755", "72756e"]],
             ["delete", ["old", "file", "100644", "6f6c64"], None],
@@ -62,6 +65,22 @@ def tree_diff(base, head):
             if base.get(path) != head.get(path)]
 
 
+def reviewed_tree(source):
+    """只套用本組合成案例的增、刪、改名。舊物件不符或覆寫既有路徑即拒絕。"""
+    result = source["head_tree"].copy()
+    shapes = {"add": (False, True), "delete": (True, False), "rename": (True, True)}
+    for op, old, new in source["index"]:
+        if shapes.get(op) != (old is not None, new is not None):
+            return None
+        if old is not None and result.pop(old[0], None) != old[1:]:
+            return None
+        if new is not None:
+            if new[0] in result:
+                return None
+            result[new[0]] = new[1:]
+    return result
+
+
 def merge_evidence():
     # 先前已推送的 head-1 改過 prior，這一筆不在 mid、tip 的待推範圍。
     latest = {
@@ -89,13 +108,17 @@ def fixture(route, author):
     other = next(end for end in ENDS if end != author)
     source = candidate()
     key = digest(source)
-    tree = digest(source["index"])
+    # 待推物件和 PR 讀回分開列出，均不從預審差異產生。
+    mid_tree = deepcopy(source["head_tree"])
+    mid_tree["run"] = ["file", "100755", "72756e"]
+    tip_tree = {"b": ["file", "100644", "61"], "link": ["symlink", "120000", "72756e"],
+                "run": ["file", "100755", "72756e"], "prior": ["file", "100644", "31"]}
     metadata = {"author": author, "committer": "integrator", "message": "fixture",
                 "trailers": [], "signer": "public-fixture"}
     commits = [
-        {"id": "mid", "parent": source["head"], "tree": "partial",
+        {"id": "mid", "parent": source["head"], "tree": mid_tree,
          "metadata": deepcopy(metadata), "content": "intermediate"},
-        {"id": "tip", "parent": "mid", "tree": tree,
+        {"id": "tip", "parent": "mid", "tree": tip_tree,
          "metadata": deepcopy(metadata), "content": "final"},
     ]
     receipt = {"id": "scan-1", "snapshot": "native-1", "target": "original",
@@ -113,7 +136,7 @@ def fixture(route, author):
                    "target": "rebuilt" if route == "B2" else "original"},
         "original": source, "manifest": manifest(source),
         "visible": deepcopy(source),
-        "rebuild": ({"preparer": "builder", "isolated": True,
+        "rebuild": ({"preparer": "builder", "qualified": True, "isolated": True,
                      "authorized": ["data", "destination", "transfer"]}
                     if route == "B2" else None),
         "reviews": [
@@ -157,10 +180,14 @@ def access_gap(data, route):
                          or access["branches"] != ["topic", "review"]):
         return "shared-git"
     if route == "B2":
-        rebuild = data["rebuild"]
-        if rebuild["authorized"] != ["data", "destination", "transfer"]:
+        rebuild = data.get("rebuild")
+        # 固定角色中只有 builder 是另經指定的第三人，當次資格仍須確認。
+        if (not isinstance(rebuild, dict) or rebuild.get("preparer") != "builder"
+                or rebuild.get("qualified") is not True):
+            return "preparer"
+        if rebuild.get("authorized") != ["data", "destination", "transfer"]:
             return "transfer"
-        if rebuild["isolated"] is not True:
+        if rebuild.get("isolated") is not True:
             return "isolation"
     if access["read"] is not True:
         return "read-permission"
@@ -245,7 +272,8 @@ def push_gap(data):
         return "range"
     if [item["parent"] for item in commits] != [data["original"]["head"], "mid"]:
         return "parent"
-    if commits[-1]["tree"] != digest(data["original"]["index"]):
+    expected = reviewed_tree(data["original"])
+    if expected is None or commits[-1].get("tree") != expected:
         return "tree"
     for commit in commits:
         if PRIVATE_MARK in encode(commit):
@@ -266,6 +294,8 @@ def merge_gap(data):
         return "pr-drift"
     if not latest.get("base_tree") or not latest.get("head_tree"):
         return "missing-range"
+    if latest["head_tree"] != data["push"]["commits"][-1].get("tree"):
+        return "pr-tree"
     full = tree_diff(latest["base_tree"], latest["head_tree"])
     if merge["reviewed_diff"] != full:
         return "incomplete-range"
@@ -331,7 +361,14 @@ def counterexamples(route, author):
         yield "worktree", "access", "shared-git", "access.worktrees", ["root", "root"]
         yield "branch", "access", "shared-git", "access.branches", ["topic", "topic"]
     if route == "B2":
-        yield "builder", "review", "builder-review", "rebuild.preparer", author + "-review"
+        yield "builder", "review", "builder-review", "reviews.1.reviewer", "builder"
+        yield "no-preparer", "access", "preparer", "rebuild", {
+            "qualified": True, "isolated": True, "authorized": ["data", "destination", "transfer"]}
+        for name, value in (("null", None), ("empty", ""), ("author", author),
+                            ("designer", "designer"), ("reviewer", author + "-review"),
+                            ("unknown", "unlisted")):
+            yield "preparer-" + name, "access", "preparer", "rebuild.preparer", value
+        yield "unqualified-preparer", "access", "preparer", "rebuild.qualified", False
         yield "transfer", "access", "transfer", "rebuild.authorized", ["data", "destination"]
         yield "isolation", "access", "isolation", "rebuild.isolated", False
         yield "missing-file", "access", "candidate-mismatch", "visible.index", candidate()["index"][1:]
@@ -368,6 +405,10 @@ def counterexamples(route, author):
     yield "planned-signer", "precommit", "planned-identity", "precommit.metadata.signer", "unknown"
     yield "trailer", "precommit", "planned-data", "precommit.metadata.trailers", [PRIVATE_MARK]
     yield "tree", "push", "tree", "push.commits.1.tree", "other"
+    for label, path, value in (("prior", "prior.2", "32"), ("mode", "run.1", "100644"),
+                               ("deleted", "old", ["file", "100644", "6f6c64"])):
+        yield "push-" + label, "push", "tree", "push.commits.1.tree." + path, value
+        yield "pr-" + label, "merge", "pr-tree", "merge.latest.head_tree." + path, value
     yield "parent", "push", "parent", "push.commits.1.parent", "unrelated"
     yield "range", "push", "range", "push.commits", []
     for field in ("author", "committer", "signer"):
@@ -382,7 +423,7 @@ def counterexamples(route, author):
         yield "live-" + field, "merge", "pr-drift", "merge.latest." + field, "changed"
     yield "missing-pr", "merge", "pr-drift", "merge.latest", None
     yield "missing-range", "merge", "missing-range", "merge.latest.base_tree", None
-    yield "prior-change", "merge", "incomplete-range", "merge.latest.head_tree.prior.2", "32"
+    yield "prior-change", "merge", "incomplete-range", "merge.latest.base_tree.prior.2", "32"
     recent = [row for row in merge_evidence()["reviewed_diff"] if row[0] != "prior"]
     yield "recent-only", "merge", "incomplete-range", "merge.reviewed_diff", recent
     yield "ci-only", "merge", "hosted-checks", "merge.checks", ["CI"]
@@ -514,7 +555,7 @@ def main(argv=None):
               "principle_cases": len(result["principles"])}
     if args.full:
         output["report"] = result
-    print(encode(output))
+    sys.stdout.buffer.write(encode(output).encode("utf-8") + b"\n")
     return int(bool(errors))
 
 
