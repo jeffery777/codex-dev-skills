@@ -72,6 +72,8 @@ class PlatformCLI(unittest.TestCase):
         self.assertEqual(graph["manifest_sha256"], self.frame["manifest"])
         self.assertEqual(graph["head"], self.frame["head"])
         self.assertEqual(set(graph["result"]), {"T0", "T1"})
+        self.assertEqual(explanation["result"], graph["result"]["T0"])
+        self.assertEqual(self.invoke("graph blocked")["result"], {})
         self.assertEqual(self.invoke("graph ready")["result"], ["T0", "T1"])
         (self.root / "task-manifest.yaml").write_text("changed\n")
         self.assertEqual(self.invoke("graph show", code=2)["status"], "invalid")

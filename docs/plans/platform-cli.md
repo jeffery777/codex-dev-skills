@@ -21,6 +21,14 @@
 
 `audit` 和 `graph` 的現有成功輸出沒有獨立的版本欄位。先綁定已驗 CLI 版本與對應欄位，不虛構版本。圖與兩個建議命令都要求 `advisory_only=true`、`authorization_granted=false`、`parallel_safe=false`。後兩者另要求 `runtime_verified=false`。選中只表示可供評估，不能執行、寫入或變更工作所有權。
 
+### 輸入路徑與圖查詢
+
+呼叫前先核對每個輸入路徑的讀取授權，包含帳本引用的規格和清冊。`audit` 在檢查 Git 來源前就讀取帳本，不可用它試探路徑是否獲准。
+
+`graph`、`coordinate`、`recover` 使用已核對的實體庫根目錄。帳本、規格、清冊及命令所需的快照與恢復資料都須在該庫內。從庫根目錄到檔案不得經過符號連結，每個檔案必須是連結數為一的一般檔案，大小不超過 4 MiB。庫外暫存檔即使摘要相符也不能直接使用。缺少合規輸入時停止，不自行搬移資料。
+
+圖查詢的 `result` 依命令而異。`show` 以任務識別碼對應任務物件，`explain` 回傳指定任務的物件。`ready` 列出就緒任務識別碼，`blocked` 以受阻且未結束的任務識別碼對應原因清單。
+
 ### 證據與失敗處理
 
 - 比較與恢復都要提供 `--snapshot`、`--snapshot-sha256`、`--protected-history-sha256`。恢復另需 `--recovery`、`--recovery-sha256` 和 `--events-sha256`。檔案摘要核對原始位元組，輸出 `snapshot` 是解碼後資料的規範化摘要，兩者不可互換。歷史與事件摘要依[任務協調](task-coordination.md)與[恢復規則](task-recovery.md)獨立核實。沒有受保護歷史才用 `none`，不得從待驗資料自行建立信任。
