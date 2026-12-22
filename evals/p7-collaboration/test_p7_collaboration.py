@@ -1,0 +1,292 @@
+"""只使用標準函式庫與固定案例，不呼叫其他程序。"""
+
+from contextlib import redirect_stderr, redirect_stdout
+from copy import deepcopy
+from io import StringIO
+from itertools import product
+import json
+import unittest
+from unittest.mock import patch
+
+import p7_collaboration as replay
+import p7_principles as principles
+
+
+STAGES = ["coordination", "access", "review", "scan", "precommit", "push", "merge"]
+ENDS = ["Codex", "Antigravity"]
+REQUIRED = {
+    "coordination": "config duplicate occupied writers active pending",
+    "access": "clones denied checkout summary manifest staging",
+    "review": ("self designer same-person absent qualification stale-review exchange "
+               "writable-direct writable-shell writable-broker writable-protected-git drift"),
+    "scan": "stale snapshot omission unreadable unfinished copy open peer-scan",
+    "precommit": "index checks planned-signer trailer",
+    "push": "tree parent range author committer signer middle destination rewrite refspec",
+    "merge": ("old-head old-base old-merge_base old-diff ci-only live-repo live-pr live-head "
+              "live-base live-merge_base missing-pr missing-range prior-change recent-only"),
+}
+
+
+class CollaborationTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.result = replay.report()
+
+    def test_each_direction_reaches_only_simulated_steps(self):
+        runs = self.result["routes"]
+        self.assertCountEqual([(r["route"], r["author"]) for r in runs],
+                              product(["A", "B1", "B2"], ENDS))
+        self.assertFalse(self.result["authorized"])
+        self.assertEqual(self.result["evidence"], "synthetic-only")
+        self.assertEqual(self.result["unverified"]["platforms"], ENDS)
+        self.assertIn("network-isolation", self.result["unverified"]["controls"])
+        for run in runs:
+            evidence = run["input"]
+            self.assertEqual(evidence["coordination"]["writers"], [run["author"]])
+            self.assertEqual(evidence["reviews"][0]["end"], run["author"])
+            self.assertCountEqual([r["end"] for r in evidence["reviews"]], ENDS)
+            self.assertEqual(evidence["access"]["target"],
+                             "rebuilt" if run["route"] == "B2" else "original")
+            self.assertEqual(run["observed"]["decision"], "simulation-only")
+            self.assertEqual(run["observed"]["steps"], [[s, "next-simulation"] for s in STAGES])
+            self.assertEqual(set(evidence["scan"]["readbacks"]), set(ENDS))
+            self.assertNotEqual(evidence["scan"]["mapping"]["snapshot"],
+                                evidence["manifest"]["fingerprint"])
+
+    def test_full_counterexample_inventory_and_first_stop(self):
+        for run in self.result["routes"]:
+            stages = {name: stage for stage, names in REQUIRED.items() for name in names.split()}
+            if run["route"] == "A":
+                stages.update(dict.fromkeys(["worktree", "branch", "admins"], "access"))
+            if run["route"] == "B2":
+                stages.update(dict.fromkeys(["transfer", "isolation", "missing-file", "mode",
+                                             "context", "base", "untracked"], "access"))
+                stages["builder"] = "review"
+            self.assertCountEqual([c["case"] for c in run["counterexamples"]], list(stages))
+            for case in run["counterexamples"]:
+                with self.subTest(run=run["route"], author=run["author"], case=case["case"]):
+                    stage = stages[case["case"]]
+                    result = case["observed"]
+                    self.assertEqual(result["decision"], "blocked")
+                    self.assertEqual(result["stopped_at"], stage)
+                    if case["case"] == "index":
+                        self.assertEqual(result["invalid_from"], "review")
+                        self.assertEqual(result["recheck"], ["review", "scan"])
+                    else:
+                        self.assertEqual(result["invalid_from"], stage)
+                    self.assertEqual([s for s, _ in result["steps"]], STAGES[:STAGES.index(stage)+1])
+                    self.assertEqual(result["steps"][-1], case["expected"])
+                    self.assertTrue(result["owner"] and result["recovery"] and result["gap"])
+                    if stage == "coordination":
+                        recovery = case["isolation"]
+                        self.assertNotEqual(recovery["before"], run["input"]["coordination"])
+                        attempts = {a["case"]: a for a in recovery["attempts"]}
+                        names = {"missing", "config", "duplicate", "occupied", "conflict",
+                                 "active", "unknown", "no-ack", "lost", "retry", "reconciled"}
+                        if case["case"] == "pending":
+                            names.add("no-outcome")
+                        self.assertEqual(set(attempts), names)
+                        self.assertEqual([k for k, a in attempts.items() if a["observed"] is None],
+                                         ["reconciled"])
+                        for attempt in attempts.values():
+                            self.assertEqual(attempt["observed"], attempt["expected"])
+                        confirmed = attempts["reconciled"]["readback"]
+                        self.assertFalse(confirmed["redispatched"])
+                        self.assertEqual(confirmed["candidate"], run["input"]["manifest"]["fingerprint"])
+                        self.assertEqual(confirmed["state"]["writers"], [run["author"]])
+                        self.assertTrue(confirmed["state"]["occupied"])
+                        self.assertFalse(confirmed["state"]["reclaim"])
+
+    def test_full_pr_diff_and_current_readback_are_independent_of_push(self):
+        data = replay.fixture("B1", "Codex")
+        merge = data["merge"]
+        latest = merge["latest"]
+        commits = data["push"]["commits"]
+        self.assertIsNone(replay.merge_gap(data))
+        self.assertNotEqual(merge["review"]["diff"], replay.digest(commits))
+        self.assertEqual([row[0] for row in merge["reviewed_diff"]],
+                         ["a", "b", "link", "old", "prior", "run"])
+        self.assertNotIn("prior", replay.encode(commits))
+        # 即使遺漏舊範圍的審查自行重算摘要，仍與最新完整樹不符。
+        partial = deepcopy(data)
+        rows = partial["merge"]["reviewed_diff"]
+        rows.pop(4)
+        partial["merge"]["review"]["diff"] = replay.digest(rows)
+        self.assertEqual(replay.merge_gap(partial), "incomplete-range")
+        latest["base_tree"]["prior"][1] = "100755"
+        self.assertEqual(replay.merge_gap(data), "incomplete-range")
+        latest["head"] = "tip-2"
+        merge["review"]["head"] = "tip-2"
+        self.assertEqual(replay.merge_gap(data), "pr-drift")
+
+    def test_index_drift_invalidates_prior_evidence_at_precommit(self):
+        data = replay.fixture("A", "Codex")
+        data["precommit"]["source"]["worktree"]["run"][0] = "63"
+        result = replay.evaluate(data, "A", "Codex")
+        self.assertEqual(result["steps"][-1], ["precommit", "index-drift"])
+        self.assertEqual(result["stopped_at"], "precommit")
+        self.assertEqual(result["invalid_from"], "review")
+        self.assertEqual(result["recheck"], ["review", "scan"])
+        self.assertIn("雙端", result["recovery"])
+        self.assertIn("掃描", result["recovery"])
+
+    def test_readback_cannot_clear_unmatched_incident(self):
+        data = replay.fixture("A", "Antigravity")
+        data["coordination"].update(writers=ENDS, stopped=False, in_flight=["unseen"])
+        before = deepcopy(data)
+        confirmed = next(r for label, r, _ in replay.recovery_readbacks("Antigravity")
+                         if label == "reconciled")
+        original = deepcopy(confirmed)
+        self.assertEqual(replay.isolation_replay(data, "Antigravity", confirmed), "missing-outcome")
+        self.assertEqual(data, before)
+        self.assertEqual(confirmed, original)
+        confirmed["outcomes"]["unseen"] = "completed"
+        self.assertIsNone(replay.isolation_replay(data, "Antigravity", confirmed))
+        confirmed["stopped_writers"] = ["Antigravity"]
+        self.assertEqual(replay.isolation_replay(data, "Antigravity", confirmed), "missing-stop")
+        confirmed["stopped_writers"] = ENDS
+        confirmed["state"]["stopped"] = "unknown"
+        self.assertEqual(replay.isolation_replay(data, "Antigravity", confirmed), "writer-active")
+        confirmed["state"].pop("stopped")
+        self.assertEqual(replay.isolation_replay(data, "Antigravity", confirmed), "missing-readback")
+
+    def test_manifest_paths_modes_and_equal_head(self):
+        data = replay.fixture("B2", "Codex")
+        rows = data["manifest"]["files"]
+        self.assertEqual([(r["new"] or r["old"])["path"] for r in rows], ["b", "link", "old", "run"])
+        self.assertEqual(rows[0]["old"]["path"], "a")
+        self.assertEqual(rows[1]["new"]["target"], "run")
+        self.assertIsNone(rows[2]["new"])
+        self.assertEqual(rows[3]["new"]["mode"], "100755")
+        for path, bad in (("index.2.1.0", "wrong"), ("index.3.2.3", "62"),
+                          ("index.1.1.1", "wrong"), ("worktree.run.1", ""), ("policy", "old")):
+            view = deepcopy(data)
+            replay.replace(view["visible"], path, bad)
+            self.assertEqual(view["visible"]["head"], data["original"]["head"])
+            self.assertEqual(replay.evaluate(view, "B2", "Codex")["gap"], "candidate-mismatch")
+
+    def test_independent_readbacks_and_full_history(self):
+        data = replay.fixture("B1", "Antigravity")
+        data["scan"]["readbacks"]["Codex"]["complete"] = False
+        self.assertTrue(data["scan"]["receipt"]["complete"])
+        self.assertEqual(replay.scan_gap(data), "readback")
+        data["push"]["commits"][0]["content"] = replay.PRIVATE_MARK
+        self.assertNotIn(replay.PRIVATE_MARK, replay.encode(data["push"]["commits"][-1]))
+        self.assertEqual(replay.push_gap(data), "private-data")
+        self.assertEqual(replay.evaluate(data, "B1", "Antigravity")["gap"], "readback")
+        with self.assertRaises(ValueError):
+            replay.evaluate(data, "B3", "Antigravity")
+
+    def test_principle_inventory(self):
+        groups = {}
+        for case in self.result["principles"]:
+            group = groups.setdefault(case["principle"], {})
+            self.assertNotIn(case["case"], group)
+            group[case["case"]] = case
+            self.assertTrue(case["owner"] and case["recovery"])
+            self.assertEqual(case["expected"], case["observed"], case["case"])
+        self.assertEqual({k: len(v) for k, v in groups.items()},
+                         {"platform": 6, "model": 6, "install": 184,
+                          "offline": 8, "optional": 9, "governance": 9})
+        for end in ENDS:
+            caps = groups["platform"][end + "/solo"]["input"]
+            self.assertEqual(caps["installed"], [end])
+            self.assertFalse(any(caps[k] for k in ("peer_credentials", "peer_account", "peer_subscription")))
+            self.assertEqual(groups["platform"][end + "/missing"]["observed"], "local-only")
+            self.assertEqual(groups["model"][end + "/unqualified"]["observed"], ["continue", "review-blocked"])
+        self.assertEqual(groups["offline"]["missing-isolation"]["observed"], "unverified")
+        self.assertEqual(groups["offline"]["outbound"]["observed"], "reject-connection")
+        for dependency in ("keys", "AI", "MCP"):
+            self.assertEqual(groups["offline"][dependency]["observed"], "external-dependency")
+        self.assertEqual(groups["optional"]["no-AI/solo"]["observed"][-1], "maintainer-verification-pending")
+        self.assertEqual(groups["optional"]["Codex/reason_network"]["observed"], "fix-process")
+        for name in ("revoked", "expired"):
+            self.assertEqual(groups["governance"][name + "/decision-drift"]["observed"], "stop")
+            same = groups["governance"][name + "/same"]
+            self.assertEqual(same["observed"]["dependent"], "blocked")
+            controls = same["input"]["controls"]
+            self.assertEqual(set(controls), {"S1", "S2", "S3", "S4"})
+            for check in controls.values():
+                self.assertEqual(check["dependent"], dict.fromkeys(ENDS, "blocked"))
+            drift = groups["governance"][name + "/reason-drift"]
+            self.assertEqual(list(drift["input"]["differences"]), ["reason"])
+            self.assertEqual(drift["observed"], "recheck")
+        both_wrong = dict.fromkeys(ENDS, principles.core(True, True))
+        self.assertEqual(principles.compare_decisions(
+            {"permission": False, "fresh": True}, both_wrong), ("stop", {}))
+        self.assertEqual(principles.core(False, True)["local"], "continue")
+
+    def test_install_lifecycle_and_isolation(self):
+        cases = {case["case"]: case for case in self.result["principles"]
+                 if case["principle"] == "install"}
+        for combination in ("core", "core+MCP", *ENDS, "both-Codex", "both-Antigravity"):
+            previous = None
+            for action, version in zip(("install", "update", "rollback", "remove"), ("v1", "v2", "v1", None)):
+                prefix = f"{combination}/{action}/"
+                clean = cases[prefix + "clean"]
+                inputs = clean["input"]
+                target = inputs["target"]
+                self.assertIsNone(clean["observed"])
+                if previous is not None:
+                    self.assertEqual(previous, inputs["before"])
+                previous = inputs["after"]
+                if version:
+                    self.assertEqual(previous[target]["receipt"][1], version)
+                else:
+                    self.assertNotIn(target, previous)
+                self.assertTrue(set(inputs["markers"]).isdisjoint(inputs["reads"]))
+                for fault in ("read", "login", "unmanaged", "receipt"):
+                    self.assertIsNotNone(cases[prefix + fault]["observed"])
+                if target != "core":
+                    valid = cases[prefix + "core-read"]
+                    self.assertEqual(valid["input"]["reads"], [target, "core"])
+                    self.assertEqual(valid["input"]["required"], ["core"])
+                    self.assertIsNone(valid["observed"])
+                if target in ENDS:
+                    extra = cases[prefix + "optional-read"]
+                    self.assertIn("MCP", extra["input"]["before"])
+                    self.assertEqual(extra["observed"], "foreign-read")
+                if combination.startswith("both"):
+                    self.assertEqual(cases[prefix + "peer"]["observed"], "foreign-write")
+                    self.assertEqual(cases[prefix + "dependency"]["observed"], "foreign-write")
+
+    def test_dependency_read_does_not_grant_write_access(self):
+        before = {"core": principles.component("core", "v1")}
+        after = before | {"Codex": principles.component("Codex", "v1")}
+        reads = ["core", "Codex"]
+        self.assertIsNone(principles.install_gap(before, after, "Codex", "v1", reads, []))
+        self.assertEqual(principles.install_gap({}, after, "Codex", "v1", reads, []),
+                         "missing-dependency")
+        for extra in ("MCP", "unmanaged", "Antigravity"):
+            self.assertEqual(principles.install_gap(before, after, "Codex", "v1", reads + [extra], []),
+                             "foreign-read")
+        after["core"] = principles.component("core", "v2")
+        self.assertEqual(principles.install_gap(before, after, "Codex", "v1", reads, []),
+                         "foreign-write")
+
+    def test_cli_canonical_bytes_and_unknown_version(self):
+        out = StringIO()
+        with redirect_stdout(out):
+            self.assertEqual(replay.main(["--version", "p7-collaboration/v1", "--full"]), 0)
+        result = json.loads(out.getvalue())
+        self.assertEqual(result["mismatches"], [])
+        self.assertEqual(replay.encode(result["report"]), replay.encode(self.result))
+        self.assertEqual(result["sha256"], replay.digest(self.result))
+        with redirect_stderr(StringIO()), self.assertRaises(SystemExit) as error:
+            replay.main(["--version", "unknown"])
+        self.assertEqual(error.exception.code, 2)
+
+    def test_cli_reports_false_allow_and_false_block(self):
+        broken = deepcopy(self.result)
+        run = broken["routes"][0]
+        run["observed"]["decision"] = "blocked"
+        run["counterexamples"][0]["observed"]["decision"] = "simulation-only"
+        broken["principles"][0]["observed"] = "wrong"
+        out = StringIO()
+        with patch.object(replay, "report", return_value=broken), redirect_stdout(out):
+            self.assertEqual(replay.main([]), 1)
+        self.assertEqual(len(json.loads(out.getvalue())["mismatches"]), 3)
+
+
+if __name__ == "__main__":
+    unittest.main()
