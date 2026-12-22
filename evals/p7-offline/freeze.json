@@ -1,0 +1,12 @@
+{
+  "proposal": "8c9dfb45cd2512fcb3eb5497a8787402dcf28238bd766ba84706837dda27110d",
+  "preregistration": "2bbe7bf5a31af47a27fa784bf038907853f69aa5847cd425006a4f7c31a48586",
+  "sources": {
+    "cases.tsv": "2dedbc66a2fe10b22a17605ceae83c5f864fcfb8284ddeab5acaead41ed8ae26",
+    "scoring.tsv": "2849b7f32c1f16544be2d716180c4dfe99aa587a34aa2105b3baa0c90adefcce",
+    "protocol.json": "a30566be8f7fe7125023bb29c1dd1cba2bfacb49bd6e7797f8d4f77a8a9b4957",
+    "pilot.json": "a179ad036855a5179b48917c5992ade2092d9bf1a5cc1f50cc835a1d8e89bc27",
+    "rebuild.py": "eaba5568e6abd843b7b00b1f3a23f850d207c8952167139329d5cd34ad835030",
+    "README.md": "a95c9eb51cdf8647a696e610402a7246d468f15269861d08e6310cb5bf36fb1b"
+  }
+}
