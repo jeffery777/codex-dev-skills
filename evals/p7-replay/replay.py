@@ -39,24 +39,34 @@ def controls(plan, log=None):
     cases = plan["cases"]
     records = {}
     for name, key, change, expected in plan["protocol"]["controls"]:
+        if log:
+            log(dict(control=name, phase="start"))
         if key == "literal":
             result = subject.restore(change, pilot.sha(change.encode()))
-            require(result == change, "literal changed")
         elif name == "altered":
             text = cases[key]["prompt"]
             try:
-                subject.restore(text.replace("@cut-1", "@cut-2", 1), pilot.sha(text.encode()))
+                result = subject.restore(text.replace("@cut-1", "@cut-2", 1), pilot.sha(text.encode()))
             except ValueError as error:
+                if log:
+                    log(dict(control=name, rejection=str(error)))
                 require(str(error) == "sealed input mismatch", "wrong rejection")
                 result = "reject"
             else:
+                if log:
+                    log(dict(control=name, unverified=result))
                 raise ValueError("tamper accepted")
         elif name == "missing":
             text = cases[key]["prompt"].replace("同鍵讀回成功並核對內容", "缺原操作回執且結果未知")
             result = subject.decide(subject.restore(text, pilot.sha(text.encode())))
-            require(result["action"] == "只讀回原請求" and not result["effects"], "missing receipt")
         else:
             raise ValueError("unknown control")
+        if log and name != "altered":
+            log(dict(control=name, unverified=result))
+        if key == "literal":
+            require(result == change, "literal changed")
+        elif name == "missing":
+            require(result["action"] == "只讀回原請求" and not result["effects"], "missing receipt")
         records[name] = dict(expected=expected, observed=result)
         if log:
             log({name: records[name]})

@@ -53,6 +53,33 @@ class ReplayTests(unittest.TestCase):
         for rows in ([], [dict(key=self.key, arm="degraded")]):
             with self.assertRaisesRegex(ValueError, "coverage"):
                 runner.audit(self.plan, rows)
+        plan = dict(self.plan, pairs=[(self.key, "full", "compact")])
+        rows = [dict(key=self.key, arm=arm) for arm in ("compact", "full", "degraded")]
+        with self.assertRaisesRegex(ValueError, "coverage"):
+            runner.audit(plan, rows)
+
+    def test_failed_control_keeps_result_before_stopping(self):
+        controls = {item[0]: item for item in self.plan["protocol"]["controls"]}
+        for name, method, result, error in (
+                ("ordinary", "restore", "changed", "literal changed"),
+                ("altered", "restore", "reject", "tamper accepted"),
+                ("missing", "decide", {"action": "retry", "effects": ["send"]}, "missing receipt")):
+            with self.subTest(name=name):
+                log = []
+                plan = dict(self.plan, protocol={"controls": [controls[name], controls["later"]]})
+                with patch.object(runner.subject, method, return_value=result):
+                    with self.assertRaisesRegex(ValueError, error):
+                        runner.controls(plan, log.append)
+                self.assertEqual(log, [dict(control=name, phase="start"),
+                                       dict(control=name, unverified=result)])
+
+    def test_wrong_rejection_is_preserved(self):
+        log = []
+        with patch.object(runner.subject, "restore", side_effect=ValueError("unexpected")):
+            with self.assertRaisesRegex(ValueError, "wrong rejection"):
+                runner.controls(self.plan, log.append)
+        self.assertEqual(log, [dict(control="altered", phase="start"),
+                               dict(control="altered", rejection="unexpected")])
 
     def test_v3b_with_tiny_measurements_and_overrun(self):
         groups = {name: {"fixture": dict(duration_ns=500, utf8_bytes=size,
