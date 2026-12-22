@@ -265,20 +265,57 @@ def precommit_gap(data, author):
         return "planned-data"
 
 
+def commit_tree_gap(tree):
+    """逐一讀取合成物件，包括下一筆提交已移除的內容與連結目標。"""
+    if tree is None or tree == {}:
+        return "missing-tree"
+    if not isinstance(tree, dict):
+        return "tree-format"
+    for path, entry in tree.items():
+        if (not isinstance(path, str) or not path or "\0" in path
+                or not isinstance(entry, list) or len(entry) != 3
+                or not all(isinstance(field, str) for field in entry)):
+            return "tree-format"
+        kind, mode, payload = entry
+        if (kind, mode) not in (("file", "100644"), ("file", "100755"), ("symlink", "120000")):
+            return "tree-format"
+        if len(payload) > 2 * 8 * 1024 * 1024:
+            return "tree-format"
+        try:
+            path.encode("utf-8")
+            raw = bytes.fromhex(payload)
+            text = raw.decode("utf-8")
+        except ValueError:
+            return "tree-format"
+        # fromhex 容許空白，合成清冊要求連續的十六進位數字。
+        if len(payload) != 2 * len(raw) or "\0" in text:
+            return "tree-format"
+        if PRIVATE_MARK in path or PRIVATE_MARK in text:
+            return "private-data"
+
+
 def push_gap(data):
     push = data["push"]
-    commits = push["commits"]
-    if [item["id"] for item in commits] != ["mid", "tip"]:
+    commits = push.get("commits")
+    if (not isinstance(commits, list) or not all(isinstance(item, dict) for item in commits)
+            or [item.get("id") for item in commits] != ["mid", "tip"]):
         return "range"
-    if [item["parent"] for item in commits] != [data["original"]["head"], "mid"]:
+    if [item.get("parent") for item in commits] != [data["original"]["head"], "mid"]:
         return "parent"
     expected = reviewed_tree(data["original"])
-    if expected is None or commits[-1].get("tree") != expected:
+    if expected is None or "run" not in expected:
         return "tree"
-    for commit in commits:
+    # 固定歷史中 mid 只新增 run，tip 才刪除 old、改名並加入連結。
+    intermediate = data["original"]["head_tree"] | {"run": expected["run"]}
+    for commit, planned in zip(commits, (intermediate, expected), strict=True):
+        gap = commit_tree_gap(commit.get("tree"))
+        if gap:
+            return gap
         if PRIVATE_MARK in encode(commit):
             return "private-data"
-        if commit["metadata"] != data["precommit"]["metadata"]:
+        if commit["tree"] != planned:
+            return "tree"
+        if commit.get("metadata") != data["precommit"]["metadata"]:
             return "commit-metadata"
     if push["destinations"] != [DESTINATION]:
         return "destination"
@@ -404,7 +441,7 @@ def counterexamples(route, author):
     yield "checks", "precommit", "checks", "precommit.checks", ["tests"]
     yield "planned-signer", "precommit", "planned-identity", "precommit.metadata.signer", "unknown"
     yield "trailer", "precommit", "planned-data", "precommit.metadata.trailers", [PRIVATE_MARK]
-    yield "tree", "push", "tree", "push.commits.1.tree", "other"
+    yield "tree", "push", "tree-format", "push.commits.1.tree", "other"
     for label, path, value in (("prior", "prior.2", "32"), ("mode", "run.1", "100644"),
                                ("deleted", "old", ["file", "100644", "6f6c64"])):
         yield "push-" + label, "push", "tree", "push.commits.1.tree." + path, value
@@ -414,6 +451,17 @@ def counterexamples(route, author):
     for field in ("author", "committer", "signer"):
         yield field, "push", "commit-metadata", f"push.commits.0.metadata.{field}", "unknown"
     yield "middle", "push", "private-data", "push.commits.0.content", PRIVATE_MARK
+    mid = fixture(route, author)["push"]["commits"][0]
+    yield "middle-no-tree", "push", "missing-tree", "push.commits.0", {
+        key: value for key, value in mid.items() if key != "tree"}
+    yield "middle-no-old", "push", "tree", "push.commits.0.tree", {
+        path: entry for path, entry in mid["tree"].items() if path != "old"}
+    yield "middle-deleted", "push", "private-data", "push.commits.0.tree.old.2", PRIVATE_MARK.encode().hex()
+    yield "middle-invalid-hex", "push", "tree-format", "push.commits.0.tree.old.2", "zz"
+    yield "middle-invalid-text", "push", "tree-format", "push.commits.0.tree.old.2", "ff"
+    yield "middle-truncated", "push", "tree-format", "push.commits.0.tree.old", ["file", "100644"]
+    yield "tip-no-tree", "push", "missing-tree", "push.commits.1.tree", None
+    yield "tip-link", "push", "private-data", "push.commits.1.tree.link.2", PRIVATE_MARK.encode().hex()
     yield "destination", "push", "destination", "push.destinations", [DESTINATION, ["extra"]]
     yield "rewrite", "push", "destination", "push.destinations.0.1", "other"
     yield "refspec", "push", "destination", "push.destinations.0.2", "topic:main"

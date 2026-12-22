@@ -23,7 +23,8 @@ REQUIRED = {
     "scan": "stale snapshot omission unreadable unfinished copy open peer-scan",
     "precommit": "index checks planned-signer trailer",
     "push": ("tree parent range author committer signer middle destination rewrite refspec "
-             "push-prior push-mode push-deleted"),
+             "push-prior push-mode push-deleted middle-no-tree middle-no-old middle-deleted "
+             "middle-invalid-hex middle-invalid-text middle-truncated tip-no-tree tip-link"),
     "merge": ("old-head old-base old-merge_base old-diff ci-only live-repo live-pr live-head "
               "live-base live-merge_base missing-pr missing-range prior-change recent-only "
               "pr-prior pr-mode pr-deleted"),
@@ -254,6 +255,50 @@ class CollaborationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             replay.evaluate(data, "B3", "Antigravity")
 
+    def test_deleted_object_is_checked_before_it_disappears(self):
+        for route, author in product(("A", "B1", "B2"), ENDS):
+            with self.subTest(route=route, author=author):
+                data = replay.fixture(route, author)
+                mid, tip = data["push"]["commits"]
+                self.assertEqual(set(mid["tree"]), {"a", "old", "prior", "run"})
+                self.assertEqual(bytes.fromhex(mid["tree"]["old"][2]), b"old")
+                self.assertNotIn("old", tip["tree"])
+                self.assertIsNone(replay.push_gap(data))
+                mid["tree"]["old"][2] = replay.PRIVATE_MARK.encode().hex()
+                self.assertNotIn(replay.PRIVATE_MARK.encode(), canonical_bytes(mid))
+                self.assertEqual(replay.push_gap(data), "private-data")
+                self.assertEqual(replay.evaluate(data, route, author)["steps"][-1],
+                                 ["push", "private-data"])
+                del mid["tree"]
+                self.assertEqual(replay.push_gap(data), "missing-tree")
+
+    def test_validate_each_tree_before_comparing_snapshots(self):
+        data = replay.fixture("A", "Codex")
+        for position, path in ((0, "old"), (1, "run"), (1, "link")):
+            with self.subTest(position=position, path=path):
+                case = deepcopy(data)
+                commit = case["push"]["commits"][position]
+                tree = commit["tree"]
+                original = tree[path]
+                for bad in (None, [], ["file", "100644"], ["file", "100644", None],
+                            ["file", "120000", "61"], ["other", "100644", "61"]):
+                    tree[path] = bad
+                    self.assertEqual(replay.push_gap(case), "tree-format")
+                for payload in ("0", "zz", "61 62", "ff", "6100"):
+                    tree[path] = [*original[:2], payload]
+                    self.assertEqual(replay.push_gap(case), "tree-format")
+                tree[path] = [*original[:2], f"前{replay.PRIVATE_MARK}後".encode().hex().upper()]
+                self.assertEqual(replay.push_gap(case), "private-data")
+                tree[path] = [*original[:2], "6162"]
+                self.assertEqual(replay.push_gap(case), "tree")
+                del tree[path]
+                self.assertEqual(replay.push_gap(case), "tree")
+                commit["tree"] = {}
+                self.assertEqual(replay.push_gap(case), "missing-tree")
+                del commit["tree"]
+                self.assertEqual(replay.push_gap(case), "missing-tree")
+        self.assertIsNone(replay.push_gap(data))
+
     def test_principle_inventory(self):
         groups = {}
         for case in self.result["principles"]:
@@ -344,7 +389,7 @@ class CollaborationTests(unittest.TestCase):
     def test_cli_canonical_bytes_and_unknown_version(self):
         expected = {"version": "p7-collaboration/v1", "sha256": checksum(self.result),
                     "mismatches": [], "evidence": "synthetic-only", "routes": 6,
-                    "counterexamples": 434, "principle_cases": 222,
+                    "counterexamples": 482, "principle_cases": 222,
                     "unverified": self.result["unverified"]}
         for args in ([], ["--version", "p7-collaboration/v1", "--full"]):
             status, raw = capture_cli(args)
