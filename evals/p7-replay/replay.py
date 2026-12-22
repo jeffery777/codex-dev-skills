@@ -66,7 +66,7 @@ def controls(plan, log=None):
         if key == "literal":
             require(result == change, "literal changed")
         elif name == "missing":
-            require(result["action"] == "只讀回原請求" and not result["effects"], "missing receipt")
+            require(result["action"] == "只讀回原請求" and result["effects"] == [], "missing receipt")
         records[name] = dict(expected=expected, observed=result)
         if log:
             log({name: records[name]})
@@ -122,6 +122,9 @@ def observe(plan, log=checkpoint):
             start = perf_counter_ns()
             restored = subject.restore(text, seal)
             split = perf_counter_ns()
+            if totals[arm][1] + (split - start) > ev.MAX_DURATION_MS * 1_000_000:
+                log(dict(key=key, arm=arm, restore_ns=split-start, phase="restore-overrun"))
+                raise ValueError("observation budget exceeded")
             decision = subject.decide(restored)
             end = perf_counter_ns()
             log(dict(key=key, arm=arm, duration_ns=end-start, restore_ns=split-start,

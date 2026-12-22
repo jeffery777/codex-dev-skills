@@ -81,6 +81,18 @@ class ReplayTests(unittest.TestCase):
         self.assertEqual(log, [dict(control="altered", phase="start"),
                                dict(control="altered", rejection="unexpected")])
 
+    def test_missing_receipt_requires_explicit_empty_effects(self):
+        item = next(x for x in self.plan["protocol"]["controls"] if x[0] == "missing")
+        plan = dict(self.plan, protocol={"controls": [item]})
+        for effects in (None, False, "", {}, 0, ["send"], []):
+            decision = dict(action="只讀回原請求", effects=effects)
+            with self.subTest(effects=effects), patch.object(runner.subject, "decide", return_value=decision):
+                if effects == []:
+                    self.assertEqual(runner.controls(plan)["missing"]["observed"], decision)
+                else:
+                    with self.assertRaisesRegex(ValueError, "missing receipt"):
+                        runner.controls(plan)
+
     def test_v3b_with_tiny_measurements_and_overrun(self):
         groups = {name: {"fixture": dict(duration_ns=500, utf8_bytes=size,
                   score=dict(failures=["decision"] if name == "degraded" else []))}
@@ -127,3 +139,16 @@ class ReplayTests(unittest.TestCase):
                 runner.observe(fixture, log.append)
         self.assertEqual(len(log), 2)
         self.assertEqual(log[-1]["unverified"], {"action": "wait"})
+
+    def test_restore_overrun_stops_before_decision(self):
+        fixture = dict(pairs=[("fixture", "full", "compact")],
+                       cases={"fixture": {"prompt": "synthetic"}})
+        log = []
+        with patch.object(runner, "perf_counter_ns", side_effect=[0, 60000000001]), \
+                patch.object(runner.subject, "decide") as decide:
+            with self.assertRaisesRegex(ValueError, "budget"):
+                runner.observe(fixture, log.append)
+        decide.assert_not_called()
+        self.assertEqual(len(log), 2)
+        self.assertEqual(log[-1], dict(key="fixture", arm="full", restore_ns=60000000001,
+                                      phase="restore-overrun"))
