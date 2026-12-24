@@ -342,9 +342,12 @@ def declared_skill(path: Path) -> str:
         if not line.strip() or line.lstrip().startswith("#"):
             continue
         if line.startswith(" "):
-            if not nested or not re.fullmatch(r"  [A-Za-z0-9_-]+: [A-Za-z0-9 _.-]+", line):
+            key, _, value = line.partition(":")
+            value = value.strip(" ")
+            if (not nested or not re.fullmatch(r"  [A-Za-z0-9_-]+: [A-Za-z0-9 _.-]+", line)
+                    or not value or value == "-" or value.startswith("- ")):
                 fail(f"unsupported nested skill metadata: {path}")
-            key = "metadata." + line.strip().partition(":")[0]
+            key = "metadata." + key.strip()
         else:
             key, sep, value = line.partition(":")
             if not sep or (value and not value.startswith(" ")) or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_-]*", key):

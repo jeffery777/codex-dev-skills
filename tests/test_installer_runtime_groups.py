@@ -611,6 +611,7 @@ class RuntimeGroupInstallerTests(InstallerFixture):
         sibling.mkdir(parents=True)
         for header in ("name: first\nname: second", "description: missing", "name: [unknown]",
                        "name: -", "name: - # missing scalar",
+                       "name: other\nmetadata:\n  key: -", "name: other\nmetadata:\n  key:  - item",
                        "name: other\nmetadata:\n  [unclosed", "name: other\nmetadata: scalar\n  key: value",
                        'name: other\ndescription: "bad\\q"'):
             (sibling / "SKILL.md").write_text(f"---\n{header}\n---\n")
@@ -618,7 +619,8 @@ class RuntimeGroupInstallerTests(InstallerFixture):
             result = self.run_installer("install", "shared-review-gates")
             self.assertNotEqual(0, result.returncode)
             self.assertEqual(before, self.snapshot())
-        (sibling / "SKILL.md").write_text("---\nname: unrelated\n---\n")
+        (sibling / "SKILL.md").write_text("---\nname: unrelated\nmetadata:\n  key: -word\n---\n")
+        self.assertEqual("unrelated", inventory.declared_skill(sibling / "SKILL.md"))
         alias = sibling.parent / "alias"
         alias.symlink_to(sibling)
         result = self.run_installer("install", "shared-review-gates")
