@@ -353,7 +353,7 @@ def declared_skill(path: Path) -> str:
             nested = key == "metadata" and not value
             if key == "name":
                 match = re.fullmatch(r"""(['"]?)([A-Za-z0-9_.-]+)\1(?: +#.*)?""", value)
-                if not match:
+                if not match or (not match[1] and match[2] == "-"):
                     fail(f"unknown skill name: {path}")
                 names.append(match[2])
             elif not nested:
@@ -430,6 +430,11 @@ def check_plugins(raw: bytes) -> None:
     if (not isinstance(installed, list) or set(payload) - {"installed", "available"}
             or not isinstance(payload.get("available", []), list)):
         fail("unsupported JSON plugin list")
+    if not installed:
+        for item in payload.get("available", []):
+            if (not isinstance(item, dict) or not isinstance(item.get("name"), str)
+                    or not item["name"].strip() or item.get("installed", False) is not False):
+                fail("unknown or contradictory available plugin entry")
     for item in installed:
         if (not isinstance(item, dict) or not isinstance(item.get("name"), str)
                 or not item["name"].strip() or item["name"] != item["name"].strip()

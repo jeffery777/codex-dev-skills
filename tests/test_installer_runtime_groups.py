@@ -610,6 +610,7 @@ class RuntimeGroupInstallerTests(InstallerFixture):
         sibling = self.home / ".agents/skills/other"
         sibling.mkdir(parents=True)
         for header in ("name: first\nname: second", "description: missing", "name: [unknown]",
+                       "name: -", "name: - # missing scalar",
                        "name: other\nmetadata:\n  [unclosed", "name: other\nmetadata: scalar\n  key: value",
                        'name: other\ndescription: "bad\\q"'):
             (sibling / "SKILL.md").write_text(f"---\n{header}\n---\n")
@@ -625,10 +626,16 @@ class RuntimeGroupInstallerTests(InstallerFixture):
         self.assertTrue(alias.is_symlink())
         self.assertFalse(self.receipt.exists())
 
+    def test_uninstalled_available_plugins_do_not_block_changes(self):
+        inventory.check_plugins(b'{"installed":[],"available":[{"name":"one"},{"name":"two","installed":false}]}')
+
     def test_unavailable_or_malformed_plugin_evidence_blocks_removal(self):
         self.seed(CURRENT_VERSION, groups=["shared-review-gates"])
         cli = self.case / "unavailable"
         for payload in (None, '{"installed":[],"error":"inventory unavailable"}',
+                        '{"installed":[],"available":[{"name":"other","installed":true}]}',
+                        '{"installed":[],"available":[{"name":"other","installed":0}]}',
+                        '{"installed":[],"available":[null]}',
                         '{"installed":[{"name":"codex-dev-skills","installed":false}]}',
                         '{"installed":[null]}', '{"installed":[],"installed":[]}',
                         '{"installed":[{"name":"codex-dev-skills","installed":0}]}'):
@@ -712,5 +719,7 @@ fi
             self.assertNotEqual(0, result.returncode)
             self.assertIn("plugin skill inventory unknown", result.stderr)
             self.assertEqual(change, len(counter.read_text().splitlines()))
+            for pattern in (".transaction.lock", "transaction.*", ".codex-dev-skills.*"):
+                self.assertEqual([], list(self.case.rglob(pattern)))
             self.assertEqual(before, {k: v for k, v in self.snapshot().items()
                                       if not k.startswith(("counter-", "probe-"))})
