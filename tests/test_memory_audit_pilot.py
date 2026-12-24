@@ -12,6 +12,8 @@ import subprocess
 import sys
 import tempfile
 import unittest
+
+from tests.test_installer_source_integrity import empty_plugin_cli
 from unittest import mock
 
 from tests.test_memory_audit_authority import ConnectionProbe, a, c, db
@@ -289,7 +291,7 @@ class PilotTests(unittest.TestCase):
         env = os.environ.copy()
         for name in (*INSTALLER_ENV_OVERRIDES, 'PYTHONPATH', 'PYTHONHOME'):
             env.pop(name, None)
-        env.update(HOME=str(home), XDG_STATE_HOME=str(self.parent / 'state'), PYTHONDONTWRITEBYTECODE='1')
+        env.update(CODEX_CLI=empty_plugin_cli(self.parent), HOME=str(home), XDG_STATE_HOME=str(self.parent / 'state'), PYTHONDONTWRITEBYTECODE='1')
         install = subprocess.run([str(ROOT / 'install.sh'), 'install', 'codex-cli-session-handoff'],
                                  cwd=cwd, env=env, capture_output=True, text=True, timeout=120)
         self.assertEqual(0, install.returncode, install.stderr)

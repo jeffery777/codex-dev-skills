@@ -90,9 +90,10 @@ Custom CODEX_SKILLS_DIR / CODEX_TEMPLATES_DIR / CODEX_CUSTOM_AGENTS_DIR values r
 Existing installs are never moved or removed automatically.
 If the same skill exists in both standard discovery paths, resolve the duplicate
 or use CODEX_DEV_SKILLS_TARGET=legacy to maintain an existing legacy install.
-If the codex-dev-skills plugin is installed, remove either the plugin or the
-filesystem installation before using install/update. The installer checks the
-documented `codex plugin list --json` surface when the active CLI supports it.
+Managed skill installation, update and removal require a readable empty
+`codex plugin list --json` installed array for this profile. Other plugins
+lack verified skill inventories. Preserve conflicting sources for inspection.
+Status reports direct directory matches only and cannot prove uniqueness.
 The codex-agent-profiles group is never installed by --all or codex-dev-skills.
 Install/update accept --source. Legacy metadata-only receipts cannot prove
 target ownership; --previous-source stops with a migration limitation.
@@ -276,40 +277,14 @@ resolve_codex_cli() {
 }
 
 preflight_plugin_distribution_collision() {
-  local codex_cli payload parse_status
+  local codex_cli
   codex_cli="$(resolve_codex_cli)" || {
-    warn "Codex CLI unavailable; plugin-install collision could not be checked. Use only one distribution path."
-    return 0
+    warn "Cannot verify plugin inventory. Select a supported Codex CLI with CODEX_CLI."
+    return 1
   }
-  if ! payload="$(umask 077; "$codex_cli" plugin list --json 2>/dev/null)"; then
-    warn "Active Codex CLI does not expose a readable plugin list; use only one distribution path."
-    return 0
-  fi
-  if printf '%s' "$payload" | python3 -c '
-import json
-import sys
-
-try:
-    payload = json.load(sys.stdin)
-except (json.JSONDecodeError, OSError):
-    raise SystemExit(2)
-installed = payload.get("installed") if isinstance(payload, dict) else None
-if not isinstance(installed, list):
-    raise SystemExit(2)
-collision = any(
-    isinstance(item, dict)
-    and item.get("name") == "codex-dev-skills"
-    and item.get("installed", True) is not False
-    for item in installed
-)
-raise SystemExit(0 if collision else 1)
-'; then
-    die "Refusing filesystem installation while the codex-dev-skills plugin is installed. Remove one distribution path first."
-  else
-    parse_status=$?
-    if [[ "$parse_status" -ne 1 ]]; then
-      warn "Codex plugin list returned an unsupported JSON shape; use only one distribution path."
-    fi
+  if ! "$codex_cli" plugin list --json 2>/dev/null | python3 "$ROOT_DIR/scripts/installer-inventory.py" plugins; then
+    warn "Cannot establish a unique skill distribution. Check the active Codex plugin list."
+    return 1
   fi
 }
 
@@ -739,6 +714,9 @@ for context in contexts:
 protected = [os.path.realpath(anchor / suffix) for anchor in anchors for suffix in suffixes]
 protected.extend(os.path.realpath(path) for path in (skills, templates, profiles))
 protected.append(os.path.realpath("/etc/codex/skills"))
+import runpy
+skill_roots = runpy.run_path(str(Path(contexts[0]) / "scripts/installer-inventory.py"))["skill_roots"]
+protected.extend(os.path.realpath(root) for root in skill_roots(Path(skills).resolve()))
 # Inspect only direct discovery entries, including aliases into state. This is
 # bounded known-root coverage, not a scan of arbitrary configured search paths.
 aliases = []
@@ -2238,7 +2216,7 @@ force_update_transaction() {
   if [[ "${#TX_SRCS[@]}" -gt 0 ]]; then
     stage_force_update_transaction || return 1
   fi
-  if ! {
+  if ! verify_plugin_sources || ! {
     printf '%s\n' "$MANAGED_PLAN"
     for ((index=0; index<${#TX_SRCS[@]}; index++)); do
       [[ -n "${TX_SRCS[$index]}" ]] || continue
@@ -2259,7 +2237,7 @@ force_update_transaction() {
     cleanup_receipt_staging || true
     return 1
   fi
-  if ! verify_managed_payload || ! verify_installed_core "$requested"; then
+  if ! verify_plugin_sources || ! verify_managed_payload || ! verify_installed_core "$requested"; then
     begin_recovery_critical_section
     if [[ "${#TX_SRCS[@]}" -gt 0 ]]; then
       rollback_force_update_transaction "$(( ${#TX_SRCS[@]} - 1 ))" || true
@@ -2281,13 +2259,15 @@ force_update_transaction() {
     end_recovery_critical_section
     return 1
   fi
-  if ! verify_managed_payload || ! verify_managed_receipts; then
+  if ! verify_plugin_sources || ! verify_managed_payload || ! verify_managed_receipts; then
     begin_recovery_critical_section
     rollback_force_update_receipts "$(( ${#RX_STATUS[@]} - 1 ))" || true
     if [[ "${#TX_SRCS[@]}" -gt 0 ]]; then
       rollback_force_update_transaction "$(( ${#TX_SRCS[@]} - 1 ))" || true
     fi
     TRANSACTION_APPLY_ACTIVE=0
+    cleanup_transaction_staging || true
+    cleanup_receipt_staging || true
     end_recovery_critical_section
     return 1
   fi
@@ -2362,6 +2342,7 @@ print(int(bool(source["core"])))
 print(int(any(i["kind"] == "agent_profiles" for i in plan["puts"] + plan["retired"] + receipt["artifacts"])))
 from pathlib import Path
 ids = plan["receipt_identities"]
+print(int(plan["check_sources"]))
 print(ids[sys.argv[1]])
 print(ids[sys.argv[2]])
 # The first pass discovers whether to initialize the profile target.
@@ -2375,15 +2356,21 @@ print(ids[str(Path(sys.argv[3]))] if needs_profile and sys.argv[4] == "1" else "
     IFS= read -r MANAGED_SOURCE &&
     IFS= read -r MANAGED_CORE &&
     IFS= read -r MANAGED_PROFILES &&
+    IFS= read -r MANAGED_SKILLS &&
     IFS= read -r MANAGED_HISTORY_ID &&
     IFS= read -r MANAGED_INVENTORY_ID &&
     IFS= read -r MANAGED_PROFILE_ID
   } <<< "$summary" || return 1
+  verify_plugin_sources
+}
+
+verify_plugin_sources() {
+  [[ "$MANAGED_SKILLS" == 0 ]] || preflight_plugin_distribution_collision
 }
 
 run_managed_transaction() {
   local action="$1" requested="$2" status=0
-  local MANAGED_SOURCE MANAGED_CORE MANAGED_PROFILES MANAGED_HISTORY_ID MANAGED_INVENTORY_ID MANAGED_PROFILE_ID
+  local MANAGED_SOURCE MANAGED_CORE MANAGED_SKILLS MANAGED_PROFILES MANAGED_HISTORY_ID MANAGED_INVENTORY_ID MANAGED_PROFILE_ID
   prepare_managed_plan "$action" "$requested" || return 1
   info "Selected fixed source and included Core: $MANAGED_SOURCE"
   info "Managed groups after $action: $MANAGED_GROUPS"
@@ -2712,7 +2699,6 @@ main() {
 
   case "$cmd" in
     install|update)
-      preflight_plugin_distribution_collision
       preflight_targets
       preflight_cross_root_skill_collisions "$requested"
       run_managed_transaction "$cmd" "$requested"

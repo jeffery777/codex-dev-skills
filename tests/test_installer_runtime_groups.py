@@ -584,10 +584,133 @@ class RuntimeGroupInstallerTests(InstallerFixture):
         self.assertIn("plugin is installed", result.stderr)
         self.assertEqual(before, self.snapshot())
 
-    def test_unknown_plugin_list_warns_without_executing_a_real_client(self):
+    def test_unknown_plugin_list_refuses_without_executing_a_real_client(self):
         cli = self.case / "fake-cli"
         cli.write_text("#!/bin/sh\nprintf '%s\\n' '{}'\n")
         cli.chmod(0o700)
         result = self.run_installer("install", "shared-review-gates", overrides={"CODEX_CLI": str(cli)})
-        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertNotEqual(0, result.returncode)
+        self.assertFalse(self.receipt.exists())
         self.assertIn("unsupported JSON", result.stderr)
+
+    def test_shadow_source_blocks_all_skill_changes(self):
+        self.seed(CURRENT_VERSION, groups=["shared-review-gates"])
+        shadow = self.home / ".codex/skills/archived/old/SKILL.md"
+        shadow.parent.mkdir(parents=True)
+        shadow.write_text("---\nname: 'closure-triage'\n---\nold")
+        before = self.snapshot()
+        for command, flags in (("install", []), ("update", ["--force"]), ("uninstall", ["--yes"])):
+            with self.subTest(command=command):
+                result = self.run_installer(command, "shared-review-gates", *flags)
+                self.assertNotEqual(0, result.returncode)
+                self.assertIn("duplicate skill discovery", result.stderr)
+                self.assertEqual(before, self.snapshot())
+
+    def test_unknown_or_aliased_source_preserves_existing_files(self):
+        sibling = self.home / ".agents/skills/other"
+        sibling.mkdir(parents=True)
+        for header in ("name: first\nname: second", "description: missing", "name: [unknown]",
+                       "name: other\nmetadata:\n  [unclosed", "name: other\nmetadata: scalar\n  key: value",
+                       'name: other\ndescription: "bad\\q"'):
+            (sibling / "SKILL.md").write_text(f"---\n{header}\n---\n")
+            before = self.snapshot()
+            result = self.run_installer("install", "shared-review-gates")
+            self.assertNotEqual(0, result.returncode)
+            self.assertEqual(before, self.snapshot())
+        (sibling / "SKILL.md").write_text("---\nname: unrelated\n---\n")
+        alias = sibling.parent / "alias"
+        alias.symlink_to(sibling)
+        result = self.run_installer("install", "shared-review-gates")
+        self.assertIn("unresolved skill source alias", result.stderr)
+        self.assertTrue(alias.is_symlink())
+        self.assertFalse(self.receipt.exists())
+
+    def test_unavailable_or_malformed_plugin_evidence_blocks_removal(self):
+        self.seed(CURRENT_VERSION, groups=["shared-review-gates"])
+        cli = self.case / "unavailable"
+        for payload in (None, '{"installed":[],"error":"inventory unavailable"}',
+                        '{"installed":[{"name":"codex-dev-skills","installed":false}]}',
+                        '{"installed":[null]}', '{"installed":[],"installed":[]}',
+                        '{"installed":[{"name":"codex-dev-skills","installed":0}]}'):
+            if payload:
+                cli.write_text(f"#!/bin/sh\necho '{payload}'\n")
+                cli.chmod(0o700)
+            before = self.snapshot()
+            result = self.run_installer("uninstall", "shared-review-gates", "--yes",
+                                        overrides={"CODEX_CLI": str(cli)})
+            self.assertNotEqual(0, result.returncode)
+            self.assertIn("plugin", result.stderr)
+            self.assertEqual(before, self.snapshot())
+
+    def test_custom_target_parent_and_same_root_declarations(self):
+        project = self.home / "project"
+        target = project / "sub/.agents/skills"
+        (project / ".git").mkdir(parents=True)
+        item = {"kind": "skills", "relative": "closure-triage"}
+        with mock.patch.dict(os.environ, self.env):
+            for root in (project / ".agents/skills", target, self.home / ".codex/skills"):
+                with self.subTest(root=root):
+                    shadow = root / "old/SKILL.md"
+                    shadow.parent.mkdir(parents=True)
+                    shadow.write_text("---\nname: closure-triage\n---\n")
+                    with self.assertRaisesRegex(ValueError, "duplicate skill discovery"):
+                        inventory.check_skill_sources(target, [], [item])
+                    shadow.write_text('---\nname: unrelated\ndescription: "not managed"\n---\n')
+                    inventory.check_skill_sources(target, [], [item])
+
+    def test_standard_target_checks_current_project_and_custom_home(self):
+        project = self.home / "work"
+        (project / ".git").mkdir(parents=True)
+        item = {"kind": "skills", "relative": "closure-triage"}
+        target = self.home / ".agents/skills"
+        custom = self.home / "other-profile"
+        with mock.patch.dict(os.environ, {**self.env, "CODEX_HOME": str(custom)}), \
+                contextlib.chdir(project):
+            for root in (project / ".agents/skills", custom / "skills"):
+                path = root / "old/SKILL.md"
+                path.parent.mkdir(parents=True)
+                path.write_text("---\nname: closure-triage\n---\n")
+                with self.assertRaisesRegex(ValueError, "duplicate skill discovery"):
+                    inventory.check_skill_sources(target, [], [item])
+                path.write_text("---\nname: other\n---\n")
+                inventory.check_skill_sources(target, [], [item])
+
+    def test_discovery_staging_overlap_and_reverse_alias(self):
+        custom = self.home / "custom"
+        for root in (custom / "skills", self.home / ".grok/skills"):
+            with self.subTest(root=root):
+                root.mkdir(parents=True)
+                state = self.case / root.parent.name / "state"
+                state.mkdir(parents=True)
+                if root.parent == custom:
+                    state = root / "state"
+                else:
+                    (root / "link").symlink_to(state)
+                result = self.run_installer("install", "shared-review-gates", overrides={
+                    "CODEX_HOME": str(custom), "XDG_STATE_HOME": str(state)})
+                self.assertNotEqual(0, result.returncode)
+                self.assertIn("overlaps a known discovery root", result.stderr)
+                self.assertFalse((state / "codex-dev-skills").exists())
+
+    def test_plugin_drift_after_lock_or_after_apply_preserves_receipt(self):
+        self.seed(CURRENT_VERSION, groups=["shared-review-gates"])
+        before = self.snapshot()
+        for change in (2, 4, 5):
+            counter = self.case / f"counter-{change}"
+            cli = self.case / f"probe-{change}"
+            cli.write_text(f"""#!/bin/sh
+echo probe >> '{counter}'
+if [ "$(wc -l < '{counter}')" -ge {change} ]; then
+    echo '{{"installed":[{{"name":"other"}}]}}'
+else
+    echo '{{"installed":[]}}'
+fi
+""")
+            cli.chmod(0o700)
+            result = self.run_installer("uninstall", "shared-review-gates", "--yes",
+                                        overrides={"CODEX_CLI": str(cli)})
+            self.assertNotEqual(0, result.returncode)
+            self.assertIn("plugin skill inventory unknown", result.stderr)
+            self.assertEqual(change, len(counter.read_text().splitlines()))
+            self.assertEqual(before, {k: v for k, v in self.snapshot().items()
+                                      if not k.startswith(("counter-", "probe-"))})

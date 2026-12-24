@@ -71,16 +71,13 @@ inventory supports idempotent install; `install` never overwrites different cont
 Unknown/imported files are not adopted even when identical. `--force` does not
 permit overwriting local edits. See [fixed-source ownership limits](installer-source-integrity.md).
 
-When the active CLI is missing or too old for `codex plugin list --json`, the
-installer warns and retains the filesystem fallback. This warning does not
-prove that no plugin or imported copy exists; review the Desktop Plugins tab,
-CLI `/plugins`, and both standard skill roots.
-
-Both `install` and `update` preflight resolve the active CLI (or an absolute
-`CODEX_CLI`) and run the documented `plugin list --json` read-only probe before
-target mutation. A missing, unsafe, unreadable, unsupported, or malformed
-probe produces a warning and retains the filesystem fallback; it does not prove
-that the plugin distribution is absent.
+If the installer cannot establish a unique distribution, check the active
+profile with `codex plugin list --json`. Use an absolute trusted `CODEX_CLI`
+path if necessary. Any installed plugin or unknown inventory blocks managed skill
+installation, update and removal. Inspect both standard skill roots and any
+custom or parent roots for the same declared name, including older copies in
+other directories. Preserve files and receipts until ownership is established.
+See [skill source checks](installer-source-integrity.md#skill-source-checks).
 
 Risk: install is an external write. It copies skills and templates into the configured Codex target directories and records installer state.
 

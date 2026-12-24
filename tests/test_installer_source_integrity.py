@@ -26,6 +26,16 @@ inventory = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(inventory)
 
 
+def empty_plugin_cli(root):
+    cli = Path(root) / "fixture-plugin-list"
+    cli.write_text("""#!/bin/sh
+[ "$*" = "plugin list --json" ] || exit 91
+echo '{"installed":[]}'
+""")
+    cli.chmod(0o700)
+    return str(cli)
+
+
 class InstallerFixture(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -51,7 +61,7 @@ class InstallerFixture(unittest.TestCase):
         self.state = self.case / "state/codex-dev-skills"
         self.env = {k: v for k, v in os.environ.items() if not k.startswith(("CODEX_", "GIT_"))}
         self.env.update(HOME=str(self.home), XDG_STATE_HOME=str(self.case / "state"),
-                        CODEX_HOME=str(self.home / ".codex"), CODEX_CLI=str(self.case / "no-client"), PYTHONDONTWRITEBYTECODE="1")
+                        CODEX_HOME=str(self.home / ".codex"), CODEX_CLI=empty_plugin_cli(self.case), PYTHONDONTWRITEBYTECODE="1")
         self.roots = {"skills": str(self.home / ".agents/skills"), "templates": str(self.home / ".codex/templates"),
                       "agent_profiles": str(self.home / ".codex/agents")}
         digest = hashlib.sha256("\0".join(self.roots.values()).encode()).hexdigest()
@@ -1619,7 +1629,7 @@ exec "''' + real + '''" "$@"
         (skills / "state-alias").symlink_to(self.state.parent, target_is_directory=True)
         result = self.run_installer("install", "shared-review-gates")
         self.assertNotEqual(0, result.returncode)
-        self.assertIn("discovery root", result.stderr)
+        self.assertIn("unresolved skill source alias", result.stderr)
 
     def test_uninstall_uses_owned_inventory_and_preserves_siblings(self):
         self.seed()
@@ -1697,7 +1707,7 @@ exec "''' + real + '''" "$@"
         result = self.run_installer("install", "shared-review-gates", overrides=dict(
             CODEX_SKILLS_DIR=str(skills), CODEX_DEV_SKILLS_ALLOW_CUSTOM_TARGETS="YES"))
         self.assertNotEqual(0, result.returncode)
-        self.assertIn("discovery root", result.stderr)
+        self.assertIn("unresolved skill source alias", result.stderr)
 
     def test_ownership_receipt_drift_during_state_probe_is_preserved(self):
         self.seed()

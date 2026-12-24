@@ -119,6 +119,7 @@ if (__name__ == "__main__" and len(sys.argv) == 4 and sys.argv[1] == "identity"
 
 
 import argparse
+import re
 import hashlib
 import json
 from pathlib import Path, PurePosixPath
@@ -329,6 +330,118 @@ def profile_receipt_identity(path: Path, prior: dict | None) -> str:
     return before
 
 
+def declared_skill(path: Path) -> str:
+    """Read a conservative subset of front matter without a YAML dependency."""
+    lines = read_file(path).decode("utf-8-sig").splitlines()
+    if not lines or lines[0] != "---" or "---" not in lines[1:]:
+        fail(f"unknown skill front matter: {path}")
+    names = []
+    fields = set()
+    nested = False
+    for line in lines[1:lines.index("---", 1)]:
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        if line.startswith(" "):
+            if not nested or not re.fullmatch(r"  [A-Za-z0-9_-]+: [A-Za-z0-9 _.-]+", line):
+                fail(f"unsupported nested skill metadata: {path}")
+            key = "metadata." + line.strip().partition(":")[0]
+        else:
+            key, sep, value = line.partition(":")
+            if not sep or (value and not value.startswith(" ")) or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_-]*", key):
+                fail(f"unsupported skill metadata: {path}")
+            value = value.strip()
+            nested = key == "metadata" and not value
+            if key == "name":
+                match = re.fullmatch(r"""(['"]?)([A-Za-z0-9_.-]+)\1(?: +#.*)?""", value)
+                if not match:
+                    fail(f"unknown skill name: {path}")
+                names.append(match[2])
+            elif not nested:
+                # Restrict quoted values to a complete, unescaped single line.
+                if value.startswith(('"', "'")):
+                    if not re.fullmatch(r"""(?:"[^"\\]*"|'[^']*')(?: +#.*)?""", value):
+                        fail(f"unsupported quoted skill metadata: {path}")
+                elif not value or value[0] in "|>[]{},&*!%@?-`" or ": " in value or value.endswith(":"):
+                    fail(f"unsupported complex skill metadata: {path}")
+        if key in fields:
+            fail(f"duplicate skill metadata: {path}")
+        fields.add(key)
+    if len(names) != 1:
+        fail(f"missing or duplicate skill name: {path}")
+    return names[0]
+
+
+def skill_roots(target: Path) -> set[Path]:
+    home = Path.home().resolve()
+    roots = {target, home / ".agents/skills", home / ".codex/skills"}
+    if os.environ.get("CODEX_HOME"):
+        codex_home = Path(os.environ["CODEX_HOME"])
+        if not codex_home.is_absolute() or ".." in codex_home.parts:
+            fail("ambiguous CODEX_HOME for skill discovery")
+        roots.add(codex_home / "skills")
+    starts = {Path.cwd()}
+    if target not in (home / ".agents/skills", home / ".codex/skills"):
+        start = target.parent.parent if target.parent.name in (".agents", ".codex") else target.parent
+        starts.add(start)
+    for start in starts:
+        for parent in (start, *start.parents):
+            roots.add(parent / ".agents/skills")
+            if parent == home or os.path.lexists(parent / ".git"):
+                break
+    return roots
+
+
+def check_skill_sources(target: Path, old: list[dict], new: list[dict]) -> None:
+    """Only receipt-verified old entries may occupy managed source paths."""
+    owned = {target / i["relative"] for i in old if i["kind"] == "skills"}
+    names = {i["relative"] for i in old + new if i["kind"] == "skills"}
+    if not names:
+        return
+    pending = sorted(skill_roots(target))
+    seen = set()
+    while pending:
+        directory = pending.pop()
+        if directory in seen:
+            continue
+        seen.add(directory)
+        no_links(directory)
+        try:
+            directory.stat()
+        except FileNotFoundError:
+            continue
+        if len(seen) > 4096:
+            fail("skill discovery inventory exceeds directory limit")
+        for entry in directory.iterdir():
+            if entry.is_symlink():
+                fail(f"unresolved skill source alias: {entry}")
+            if stat.S_ISDIR(entry.lstat().st_mode):
+                if entry in owned:
+                    if declared_skill(entry / "SKILL.md") != entry.name:
+                        fail(f"managed skill name differs from inventory: {entry}")
+                else:
+                    pending.append(entry)
+            elif entry.name == "SKILL.md" and declared_skill(entry) in names:
+                fail(f"duplicate skill discovery source; preserve and inspect: {entry}")
+
+
+def check_plugins(raw: bytes) -> None:
+    payload = load_json(raw)
+    installed = payload.get("installed") if isinstance(payload, dict) else None
+    if (not isinstance(installed, list) or set(payload) - {"installed", "available"}
+            or not isinstance(payload.get("available", []), list)):
+        fail("unsupported JSON plugin list")
+    for item in installed:
+        if (not isinstance(item, dict) or not isinstance(item.get("name"), str)
+                or not item["name"].strip() or item["name"] != item["name"].strip()
+                or not isinstance(item.get("installed", True), bool)):
+            fail("unknown installed plugin entry")
+        if not item.get("installed", True):
+            fail("contradictory installed plugin state")
+        if item["name"] == "codex-dev-skills":
+            fail("codex-dev-skills plugin is installed; preserve both sources and inspect")
+        fail("installed plugin skill inventory unknown; cannot establish unique sources")
+
+
 def plan(args: argparse.Namespace) -> dict:
     catalogs = reviewed_catalogs()
     roots = dict(zip(("skills", "templates", "agent_profiles"), [str(Path(p).resolve()) for p in args.roots]))
@@ -374,6 +487,10 @@ def plan(args: argparse.Namespace) -> dict:
         if (item["kind"], item["relative"]) not in old_keys:
             identities[item["kind"] + "/" + item["relative"]] = "missing"
     retired = [item for item in old_transactions if (item["kind"], item["relative"]) not in new_keys]
+    check_sources = any(i["kind"] == "skills" for i in
+                        (retired if args.action == "uninstall" else new_items + retired))
+    if check_sources:
+        check_skill_sources(Path(roots["skills"]), old_items, new_items)
     old_by_key = {(item["kind"], item["relative"]): item for item in old_transactions}
     puts = [] if args.action == "uninstall" else [item for item in new_transactions
             if old_by_key.get((item["kind"], item["relative"])) != item]
@@ -383,7 +500,9 @@ def plan(args: argparse.Namespace) -> dict:
     receipt_identities = {args.receipt: receipt_after, args.history: fingerprint(Path(args.history), "file")}
     if any(item["kind"] == "agent_profiles" for item in new_items + retired):
         receipt_identities[profile_receipt] = profile_receipt_identity(Path(profile_receipt), prior)
-    return {"receipt": receipt, "puts": puts, "retired": retired, "identities": identities, "source": str(Path(args.source).resolve()),
+    return {"receipt": receipt, "check_sources": check_sources,
+            "prior_skills": [{"kind": "skills", "relative": i["relative"]} for i in old_items if i["kind"] == "skills"],
+            "puts": puts, "retired": retired, "identities": identities, "source": str(Path(args.source).resolve()),
             "receipt_identities": receipt_identities, "action": args.action, "requested": requested}
 
 
@@ -395,6 +514,7 @@ def main() -> None:
         p.add_argument("--" + name, required=True)
     p.add_argument("--previous-source", default="")
     p.add_argument("--roots", nargs=3, required=True)
+    sub.add_parser("plugins")
     sub.add_parser("emit")
     sub.add_parser("receipt")
     sub.add_parser("verify")
@@ -403,6 +523,9 @@ def main() -> None:
     p.add_argument("path")
     p.add_argument("type")
     args = parser.parse_args()
+    if args.command == "plugins":
+        check_plugins(sys.stdin.buffer.read())
+        return
     if args.command == "plan":
         print(json.dumps(plan(args), sort_keys=True))
         return
@@ -411,6 +534,9 @@ def main() -> None:
         return
     if args.command == "verify-staged":
         data = load_json(sys.stdin.buffer.readline())
+        if data["check_sources"]:
+            check_skill_sources(Path(data["receipt"]["roots"]["skills"]), data["prior_skills"],
+                                data["receipt"]["artifacts"])
         expected = {item["kind"] + "/" + item["relative"]: item for item in data["puts"]}
         seen = set()
         for line in sys.stdin:
@@ -421,6 +547,8 @@ def main() -> None:
             item = expected[key]
             if manifest(Path(path), item["type"]) != item["files"]:
                 fail(f"staged payload differs from fixed source: {key}")
+            if kind == "skills" and declared_skill(Path(path) / "SKILL.md") != rel:
+                fail(f"staged skill name differs from inventory: {rel}")
             seen.add(key)
         if seen != set(expected):
             fail("incomplete staged payload inventory")
@@ -436,6 +564,8 @@ def main() -> None:
                 print("\t".join((operation, item["kind"], relative(item["relative"]), item["type"], relative(item["source"]), data["identities"][key])))
     elif args.command == "verify":
         check_payload(receipt["artifacts"], receipt["roots"])
+        if data["check_sources"]:
+            check_skill_sources(Path(receipt["roots"]["skills"]), receipt["artifacts"], data["retired"])
         for item in data["retired"]:
             path = Path(receipt["roots"][item["kind"]]) / item["relative"]
             if os.path.lexists(path):

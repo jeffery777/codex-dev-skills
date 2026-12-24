@@ -118,6 +118,12 @@ Desktop 使用 repository marketplace source。安裝後開新 chat/session；�
 
 ### Filesystem installer
 
+安裝、更新或移除受管技能前，請確認同一個 Codex profile 可執行
+`codex plugin list --json`。可用 `CODEX_CLI` 指定可信 CLI 的絕對路徑。
+只有 `installed` 為空時才可繼續。其他外掛缺少技能清冊，Desktop 單獨使用且無相容
+CLI 也會受阻。檢查只涵蓋指定探索範圍。發現同名或來源不明時請保留原件與收據，
+依[來源核對說明](docs/installer-source-integrity.md#技能來源核對)釐清後再試。
+
 日常開發若在同一個 CLI 或 Desktop 任務內完成實作、審查與交付，
 **首次使用檔案安裝時，建議選 `--native`**。需要分工時，優先使用當次可用的原生子代理。
 
@@ -408,6 +414,14 @@ clarify missing requirements, or continue the named saved task to its delivery
 boundary. Manual selection remains available, for example
 `Use code-review on the current working tree.` Selection grants no additional
 edit, delegation or external-write authority.
+
+Before installing, updating or removing managed skills, verify that
+`codex plugin list --json` works for the same Codex profile. Set `CODEX_CLI`
+to an absolute trusted CLI path if needed. Only an empty `installed` array
+passes because other plugins lack verified skill inventories. Desktop-only
+setups without a compatible CLI are blocked. Checks cover the documented
+roots only. Preserve files and receipts and follow the
+[skill source checks](docs/installer-source-integrity.md#skill-source-checks).
 
 For a new filesystem installation, we recommend `./install.sh install --native`
 for everyday development, review and delivery in one CLI or Desktop task.
