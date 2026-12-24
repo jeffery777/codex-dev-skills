@@ -1,6 +1,6 @@
 # P9 共用唯讀 CLI 契約
 
-依 [P8 決策](platform-capabilities.md#本期採納決策)，Codex Desktop 與 Antigravity App 先共用同一份工程判定。第一批固定既有 [loopctl.py](../../skills/loop-engineering/scripts/loopctl.py) 的讀取行為和[離線測試](../../tests/test_platform_cli_contract.py)。平台入口與安裝驗收分批進行。此文件不宣布任何平台已正式支援。
+依 [P8 決策](platform-capabilities.md#本期採納決策)，Codex Desktop 與 Antigravity App 先共用同一份工程判定。第一批固定既有 [loopctl.py](../../skills/loop-engineering/scripts/loopctl.py) 的讀取行為和[離線測試](../../tests/test_platform_cli_contract.py)。平台入口與安裝驗收分批進行。此文件不宣布任何平台已正式支援。 各介面的已驗用途與限制見 [P10 雙端驗收](platform-acceptance.md)。
 
 ## 從使用者請求到判定
 
