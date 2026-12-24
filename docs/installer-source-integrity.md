@@ -305,6 +305,25 @@ Add the eighth immutable source mapping for 0.37.0 at the reviewed payload commi
 需要 Bash、Git 與 Python 3 標準函式庫；installer 的完整性檢查不新增 PyYAML 相依。
 技能本身的既有 runtime 相依仍適用。
 
+### 技能來源核對
+
+受管技能交易在規劃、取得鎖後、套用前、寫入後及核對收據時，使用同一個
+Codex profile 的 `codex plugin list --json` 核對 `installed` 陣列。
+只有空陣列能通過。已安裝本套外掛時會重複發行，其他外掛則缺少可核對的技能清冊，
+都會阻擋交易。Desktop 單獨使用者若無相容 CLI，檔案安裝路徑也會受阻。
+無須安裝 Antigravity。只移除代理設定檔且未移除技能時，無須外掛清單。
+`status` 只比對標準根的直接目錄名稱，無法證明唯一性。
+
+安裝器依收據及新舊清冊核對目標、家目錄的 `.agents/skills` 和 `.codex/skills`、
+指定的 `$CODEX_HOME/skills`。從目前工作目錄及自訂目標另查適用父目錄的 `.agents/skills`，
+到首個 Git 根、家目錄或檔案系統根為止。套用前及寫入後再查磁碟。
+即使目錄名不同，其他 `SKILL.md` 宣告同名也會阻擋移除，避免舊版重新生效。
+安裝器只辨識簡單前置資料及單行名稱。無法識別的格式、連結或超過 4096 個目錄
+都會阻擋。請保留原件及收據，逐項核對衝突路徑和版本，另經授權處理後再試。
+
+檢查範圍不含其他工作區、管理員來源或介面快取。安裝器無法鎖定外部寫入者。
+在新工作階段分別核對探索、顯示、實際載入和執行，證據不全時暫停相依放行。
+
 ### 支援來源與版本
 
 受審資料清單接受以下固定 catalog 與完整 payload，包括檔名、內容與 executable bits：
@@ -400,6 +419,33 @@ Its program root stays separate from the `--source` payload root. It does not do
 sources or execute the selected source's old installer, validator, hooks or filters.
 It requires Bash, Git and Python 3 stdlib. Integrity checks add no PyYAML dependency;
 existing skill runtime dependencies still apply.
+
+### Skill source checks
+
+Managed skill transactions check the same Codex profile during planning,
+under lock, before apply, after writing and at receipt verification.
+Only an empty `installed` array from `codex plugin list --json` passes.
+The matching plugin duplicates distribution. Other plugins lack verified
+skill inventories. Either condition, a missing CLI (including Desktop-only
+setups) or unknown inventory blocks changes. Antigravity is optional.
+Profile-only removal that keeps all skills needs no plugin list.
+`status` checks direct standard folder names only.
+
+The receipt and both inventories determine which names to protect. Checks cover
+the target, both home roots (`.agents/skills` and `.codex/skills`) and configured
+`$CODEX_HOME/skills`. Checks include `.agents/skills` from the current directory and custom target
+through the first Git, home or filesystem root. Disk checks repeat before apply
+and after writing. A second declaration even under a different folder blocks
+removal to prevent an older skill resurfacing. Only simple front matter with
+a single-line name is supported. Unknown formats, links or more than 4096
+directories block changes. Preserve originals and receipts. Inspect conflicting
+paths and versions and obtain authorization before remediation.
+
+Other workspaces, administrator sources and UI caches remain outside this check.
+External writers can still race it. Verify discovery, display, loading and execution
+separately in fresh sessions before dependent delivery.
+
+### Supported sources and versions
 
 The table above identifies five fixed catalogs/payloads: 0.33.1, distinct
 development and formal-Core split snapshots with the same 0.34.0 version, 0.35.0,

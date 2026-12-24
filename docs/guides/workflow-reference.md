@@ -1696,10 +1696,10 @@ Installer scope:
 - Install preflight requires an exact target-bound inventory for existing
   managed artifacts. It refuses unknown/imported artifacts, including identical
   copies; a matching source is not ownership evidence.
-- Install/update uses `codex plugin list --json` when available and refuses a
-  detected installed `codex-dev-skills` plugin. If the CLI is unavailable or
-  too old to provide JSON plugin state, it warns and retains the filesystem
-  fallback; the operator must still use only one distribution path.
+- Managed skill installation, update and removal require an empty
+  `installed` array from `codex plugin list --json` for the selected profile.
+  Any installed plugin, unknown inventory or competing skill declaration
+  blocks the transaction. See [skill source checks](../installer-source-integrity.md#skill-source-checks).
 - Fresh installs and forced replacements normalize installed skill directories
   to `0700`, regular files to `0600`, and source-executable files to `0700`.
   This applies to custom/project targets too and can remove other local

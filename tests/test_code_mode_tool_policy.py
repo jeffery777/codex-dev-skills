@@ -8,6 +8,8 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+
+from tests.test_installer_source_integrity import empty_plugin_cli
 from unittest import mock
 
 
@@ -43,7 +45,7 @@ class CodeModeToolPolicyTests(unittest.TestCase):
             {
                 "HOME": str(home),
                 "CODEX_HOME": str(home / ".codex"),
-                "CODEX_CLI": str(self.root / "no-client"),
+                "CODEX_CLI": empty_plugin_cli(home),
                 "XDG_STATE_HOME": str(self.root / f"{name}-state"),
             }
         )

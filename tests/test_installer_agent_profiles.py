@@ -108,7 +108,8 @@ class AgentProfileInstallerTests(InstallerFixture):
         self.seed(groups=self.profile_groups())
         other = self.home / ".codex/agents/custom.toml"
         other.write_text("custom unrelated profile")
-        result = self.run_installer("uninstall", "codex-agent-profiles", "--yes")
+        result = self.run_installer("uninstall", "codex-agent-profiles", "--yes",
+                                    overrides={"CODEX_CLI": str(self.case / "absent")})
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertEqual([other], list(other.parent.iterdir()))
         self.assertTrue((self.home / ".agents/skills/planning/SKILL.md").is_file())

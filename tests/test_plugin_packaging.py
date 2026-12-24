@@ -10,6 +10,8 @@ import sys
 import tempfile
 import unittest
 
+from tests.test_installer_source_integrity import empty_plugin_cli
+
 import yaml
 
 
@@ -23,6 +25,7 @@ TEMPLATE_SKILLS = (
 )
 INSTALLER_ENV_OVERRIDES = (
     "CODEX_CLI",
+    "CODEX_HOME",
     "CODEX_SKILLS_DIR",
     "CODEX_TEMPLATES_DIR",
     "CODEX_CUSTOM_AGENTS_DIR",
@@ -80,7 +83,7 @@ class PluginPackagingTests(unittest.TestCase):
             env = os.environ.copy()
             for name in INSTALLER_ENV_OVERRIDES:
                 env.pop(name, None)
-            env.update({"HOME": str(home), "XDG_STATE_HOME": str(root / "state")})
+            env.update({"CODEX_CLI": empty_plugin_cli(root), "HOME": str(home), "XDG_STATE_HOME": str(root / "state")})
             for group in ("desktop-delivery-workflow",):
                 result = subprocess.run(
                     [str(ROOT / "install.sh"), "install", group], cwd=ROOT,
@@ -291,6 +294,7 @@ class PluginPackagingTests(unittest.TestCase):
                 env.pop(name, None)
             env.update(
                 {
+                    "CODEX_CLI": empty_plugin_cli(root),
                     "HOME": str(home),
                     "XDG_STATE_HOME": str(root / "state"),
                 }
@@ -362,7 +366,7 @@ class PluginPackagingTests(unittest.TestCase):
             env = os.environ.copy()
             for key in INSTALLER_ENV_OVERRIDES:
                 env.pop(key, None)
-            env.update({"HOME": str(root / "home"), "XDG_STATE_HOME": str(root / "state")})
+            env.update({"CODEX_CLI": empty_plugin_cli(root), "HOME": str(root / "home"), "XDG_STATE_HOME": str(root / "state")})
             (root / "home").mkdir()
             result = subprocess.run([str(ROOT / "install.sh"), "install", "codex-cli-session-handoff"],
                                     cwd=ROOT, env=env, capture_output=True, text=True)
