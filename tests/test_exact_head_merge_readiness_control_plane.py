@@ -9,7 +9,7 @@ import tempfile
 import unittest
 from unittest import mock
 
-from tests.test_exact_head_merge_review import valid_v2_payload
+from tests.test_review_execution import v3_fixture as valid_current_payload, fixture_row
 
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -38,7 +38,7 @@ class ExactHeadControlPlaneTests(unittest.TestCase):
                                     {"pull_request": {"number": 185}}), encoding="utf-8")
         output = root / "out.json"
         if existing_output:
-            output.write_text(json.dumps(valid_v2_payload()), encoding="utf-8")
+            output.write_text(json.dumps(valid_current_payload()), encoding="utf-8")
         argv = [
             "--repository", "jeffery777/codex-dev-skills", "--pr-number", "185",
             "--event-path", str(event), "--output", str(output),
@@ -120,7 +120,7 @@ class ExactHeadControlPlaneTests(unittest.TestCase):
             result, _, err, output, update, _, _, factory, start = self.exercise_cli_block(directory, existing_output=True)
             self.assertEqual(1, result)
             self.assertIn("output path already exists", err)
-            self.assertEqual(valid_v2_payload(), json.loads(output.read_text()))
+            self.assertEqual(valid_current_payload(), json.loads(output.read_text()))
             factory.assert_not_called()
             start.assert_not_called()
             update.assert_not_called()
@@ -160,6 +160,10 @@ class ExactHeadControlPlaneTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "unknown critical field"):
             control.load_policy(path)
 
+        path.write_text(json.dumps(dict(policy, receipt_contract="exact-head-merge-readiness/v2")))
+        with self.assertRaisesRegex(control.ControlPlaneError, "unsupported receipt contract"):
+            control.load_policy(path)
+
     def test_receipt_body_must_be_whole_strict_json(self) -> None:
         with self.assertRaisesRegex(control.ControlPlaneError, "not strict JSON"):
             control.strict_json(b"```json\n{}\n```", maximum=100, label="receipt body")
@@ -178,7 +182,7 @@ class ExactHeadControlPlaneTests(unittest.TestCase):
         self.assertNotEqual(control.stable_evidence_identity(first), control.stable_evidence_identity(second))
 
     def test_receipt_event_relevance_ignores_ordinary_comments_and_tracks_only_current(self) -> None:
-        receipt = valid_v2_payload()["receipt"]
+        receipt = valid_current_payload()["receipt"]
         body = json.dumps(receipt, sort_keys=True)
         common = {
             "current_receipt_id": 321,
@@ -248,7 +252,7 @@ class ExactHeadControlPlaneTests(unittest.TestCase):
         head = "b" * 40
 
         def comment(identifier: int, sequence: int) -> dict[str, object]:
-            receipt = valid_v2_payload()["receipt"]
+            receipt = valid_current_payload()["receipt"]
             receipt["receipt_sequence"] = sequence  # type: ignore[index]
             return {
                 "id": identifier,
@@ -506,7 +510,7 @@ class ExactHeadControlPlaneTests(unittest.TestCase):
         repository_read_client.json.return_value = {
             "merge_base_commit": {"sha": merge_base}
         }
-        receipt = valid_v2_payload()["receipt"]
+        receipt = valid_current_payload()["receipt"]
         with (
             mock.patch.object(
                 control, "select_current_receipt", return_value=(321, 1)
@@ -836,7 +840,7 @@ class ExactHeadControlPlaneTests(unittest.TestCase):
                 mock.patch.object(control, "require_unique_open_pr_for_head"),
                 mock.patch.object(control, "select_current_receipt", return_value=(321, 1)),
                 mock.patch.object(control, "get_receipt", return_value=(
-                    valid_v2_payload()["receipt"], 321,
+                    valid_current_payload()["receipt"], 321,
                     "https://github.com/jeffery777/codex-dev-skills/pull/185#issuecomment-321",
                 )),
                 mock.patch.object(control, "set_check_pointer", set_pointer),
@@ -936,7 +940,7 @@ class ExactHeadControlPlaneTests(unittest.TestCase):
                 "--expected-head", "b" * 40,
                 "--expected-app-id", "100001", "--expected-app-slug", "exact-head-gate",
             ])
-            original = valid_v2_payload()
+            original = valid_current_payload()
             drifted = json.loads(json.dumps(original))
             drifted["receipt"]["residual_risk"] = "edited without a new sequence"
             drifted["platform_snapshot"]["receipt_digest"] = (
@@ -1009,7 +1013,7 @@ class ExactHeadControlPlaneTests(unittest.TestCase):
 
             fake = FakeClient()
             created = {"id": 901, "app": {"id": 100001, "slug": "exact-head-gate"}}
-            first = valid_v2_payload()
+            first = valid_current_payload()
             second = json.loads(json.dumps(first))
             second["platform_snapshot"]["platform_readback_at"] = "2026-08-25T12:00:01Z"
             with (
@@ -1067,7 +1071,7 @@ class ExactHeadControlPlaneTests(unittest.TestCase):
             fake = mock.Mock()
             fake.json.return_value = {"head": {"sha": "b" * 40}}
             created = {"id": 901, "app": {"id": 100001, "slug": "exact-head-gate"}}
-            first = valid_v2_payload()
+            first = valid_current_payload()
             second = json.loads(json.dumps(first))
             second["platform_snapshot"]["receipt_id"] = 999
             with (
@@ -1336,7 +1340,7 @@ class WorkflowTransitionTests(unittest.TestCase):
         self.policy = control.parse_policy(json.dumps({
             "contract": "exact-head-merge-readiness-policy/v2",
             "check_context": "Exact-Head Merge Readiness",
-            "receipt_contract": "exact-head-merge-readiness/v2",
+            "receipt_contract": "exact-head-merge-readiness/v3",
             "required_upstream_workflows": [{
                 "check_context": "Validate repository", "workflow_name": "Repository Validation",
                 "workflow_id": 330877463, "workflow_path": ".github/workflows/repository-validation.yml",
@@ -1480,7 +1484,7 @@ class WorkflowTransitionTests(unittest.TestCase):
                 control.confirm_current_policy(reader, "other/project", path, blob)
 
     def fixture(self):
-        payload = valid_v2_payload()
+        payload = valid_current_payload()
         receipt = payload["receipt"]
         base, head, merge_base = (receipt[name] for name in ("reviewed_base_sha", "reviewed_head_sha", "reviewed_merge_base_sha"))
         receipt["pr_number"] = 388
@@ -1514,6 +1518,9 @@ class WorkflowTransitionTests(unittest.TestCase):
             "html_url": receipt["required_ci"][0]["details_url"], "path": expected["workflow_path"],
             "event": "pull_request", "status": "completed", "conclusion": "success",
         }]
+        receipt["review_execution"]["requirements"]["range_digest"] = receipt["reviewed_range_identity_digest"]
+        receipt["review_execution"]["executions"] = [fixture_row(payload)]
+        receipt["review_execution"]["history"] = receipt["review_execution"]["executions"]
         return payload, app, reader
 
     def build(self, payload, app, reader):

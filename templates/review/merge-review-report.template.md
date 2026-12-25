@@ -50,7 +50,7 @@
 
 ### GitHub Profile Details (only when selected)
 
-- Contract: `exact-head-merge-review/v1 | exact-head-merge-readiness/v2`
+- Contract: `exact-head-merge-readiness/v3`
 - Required hosted CI identity/run/head/conclusion:
 - Receipt ID/URL/body digest/readback:
 - Dedicated GitHub App and check identity:

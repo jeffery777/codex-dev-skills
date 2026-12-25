@@ -1,8 +1,8 @@
 # Exact-Head Merge Gate App
 
 This document defines the hosted control-plane boundary for the reusable
-`exact-head-merge-readiness/v2` contract. It complements, but does not replace,
-the offline `exact-head-merge-review/v1` evidence contract.
+`exact-head-merge-readiness/v3` contract. The offline
+`exact-head-merge-review/v1` snapshot records platform history only.
 
 ## Purpose
 
@@ -87,7 +87,67 @@ platform_snapshot
 gate
 ```
 
-`contract` is `exact-head-merge-readiness/v2`. The authoritative receipt is
+`contract` is `exact-head-merge-readiness/v3`. The local `scripts/review_execution.py`
+commands run, resume and adopt bounded CLI reviews. Adoption rechecks
+the original private results and adds `review_execution` to the receipt.
+The hosted validator checks this evidence as an OWNER attestation. It
+cannot observe a local process. A static review cannot supply a required
+native scan. See `adopt --help` for the separate scan inputs. The offline
+validator reads old envelopes with `--historical` only.
+
+Use Python 3.11+ and a trusted installed copy of the executor or a separate
+trusted checkout. Keep both the interpreter and the executor outside the
+clean physical checkout under review for `run`, `resume`, and `adopt`.
+Git must support `--attr-source` to read changes independently of the
+reviewed tree's attributes. Unsupported Git stops the review. Replace
+the sample values with the PR commits, qualified profile settings and
+verified CLI path, version and SHA-256. Keep inputs and fresh outputs private.
+Example `request.json` for one role and `requirements.json` for the range:
+
+```json
+{"task":"pr173-deep","repository_dir":"/work/pr173","repository":"owner/repo","pr_number":173,"base_sha":"<base>","head_sha":"<head>","merge_base_sha":"<merge-base>","role":"merge-review-deep","model":"<profile model>","effort":"xhigh","version":"<CLI version>","binary":"/tools/codex","binary_digest":"<sha256>","brief":"/private/brief.md","timeout":900}
+```
+
+```json
+{"merge_review":"merge-review-deep","range_digest":"<reviewed_range_identity_digest>","security_review":{"required":true,"rationale":"Installer changes"},"security_diff_scan":{"required":true,"rationale":"Executable changes"}}
+```
+
+Run `scripts/review_execution.py run --request request.json --output result.json`
+with the Python interpreter for each required CLI role, using distinct tasks.
+The static reviewer sees the brief and diff. Include required unchanged
+context and verification results in the brief. Only a completed task with
+an identical request supports `resume`.
+
+Keep the same machine and account for the PR. Private records live under
+`~/.local/state/codex-dev-skills/reviews/<repository-digest>/`. Keep them
+while the retention period is pending. If records are lost, note unknown
+prior results in `residual_risk` and keep unresolved findings open. Restore
+unreadable records only from a verified private backup.
+
+If initial registration stops, first confirm the process has ended. With
+intact storage, no generation input and no prior run, the CLI has not
+started. Record the interruption and preserve the whole task directory
+outside the ledger under the existing move policy before using a new task
+ID. If evidence is missing or a prior generation exists, preserve it in
+place and resolve the history before adoption.
+
+Review findings and coverage before `adopt --receipt receipt.json --requirements requirements.json --task pr173-deep --task pr173-security --output adopted.json`.
+Supply the required native inputs from `adopt --help`. The hosted gate
+needs fresh v3 evidence even on PRs with a v2 receipt. Disposition evidence
+must point to the complete follow-up for deferrals. The validator checks
+presence and CLI severity. Reviewers verify follow-up details and assess
+native findings in their original recorded order.
+
+For a native Git diff, adoption checks the checkout origin, head and
+merge base against the task. The scan must match both commit IDs. A
+supplied remote must match. If absent, the receipt records
+`origin-and-commits`. When the scan lists limitations, read each one
+privately. Pass its manifest SHA-256 to `--reviewed-limitations` only if
+all required work is complete. Record method limits as residual risk.
+Missing coverage needs a new scan. Confirmation cannot clear exclusions,
+warnings, deferred work or findings.
+
+The authoritative receipt is
 the complete body of exactly one GitHub issue comment, represented as strict
 JSON. Every receipt carries a positive `receipt_sequence`; the highest unique
 sequence, capped at signed 64-bit maximum `9223372036854775807`, for the exact
@@ -182,7 +242,7 @@ evidence drift, and publication/readback errors still fail the job.
 
 The collector requires a fresh `--output` path and rejects an existing file or
 symlink before platform access. It does not delete previous evidence or retry
-uncertain writes. Only a ready evaluation creates a v2 envelope for the separate
+uncertain writes. Only a ready evaluation creates a v3 envelope for the separate
 offline validator. Direct reusable-collector callers may still use its comment
 no-op, but the hosted reconciliation wrapper deliberately does not. Never treat a
 green job, absent envelope, or injected-fault test as merge readiness.

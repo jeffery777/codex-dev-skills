@@ -1031,6 +1031,10 @@ group_templates() {
         policies/review-artifact-policy.md \
         policies/runtime-compatibility-policy.md \
         policies/security-review-escalation-policy.md \
+        agent-profiles/loop_v2a_routine_reviewer.toml \
+        agent-profiles/loop_v2a_deep_reviewer.toml \
+        agent-profiles/loop_v2a_security_reviewer.toml \
+        scripts/review_execution.py \
         scripts/validate-exact-head-merge-review.py \
         scripts/collect-exact-head-merge-readiness.py \
         templates/orchestration/agent-task-brief.template.md \

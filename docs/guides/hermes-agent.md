@@ -8,8 +8,9 @@
 
 先自行安裝可信 Hermes runtime；本專案不安裝 Hermes、模型、MCP、PyYAML
 或其他第三方依賴。從 source repo 執行的驗證／安裝使用 `scripts/project-python`
-與 pinned Python／PyYAML；被安裝的 exact-head validator 僅需 Python 3.10+ standard
-library，不提供平台讀取或 review。技能本身沒有必填 secret。
+與 pinned Python／PyYAML。Hermes 隨附的驗證器用 Python 3.10+ 加上
+`--historical` 讀取 v1/v2 歷史紀錄。驗證當前 v3 證據須用 Python 3.11+
+與對應的 Codex 原始碼或外掛，仍須另外核對平台與審查結果。技能本身沒有必填 secret。
 
 明確選擇目前 profile 的 skills directory，先 plan，再 install，最後 diff：
 
@@ -44,7 +45,7 @@ revisions，升級需重驗。
 | 獨立安裝、依賴、diff | 可離線驗證的新安裝，拒絕覆蓋 | runtime 發現／載入另做原生驗收；不自動部署 |
 | 共用 planning／implementation／verification | Hermes 專用指引與 repo source／DoD | 真實模型執行、工具品質與工程 fixture |
 | 權限／credential 保護 | 保留動作授權，逐 backend 查證 | 不宣稱 approval／toolset 等同 Codex OS sandbox |
-| Review／正式 gate | 獨立 review、finding dispositions、offline exact-head validation | 沒有 scan service／獨立 reviewer／hosted gate 不能 ready |
+| Review／正式 gate | 獨立 review、finding dispositions、v1/v2 歷史紀錄驗證 | 沒有 scan service／獨立 reviewer／hosted gate 不能 ready |
 | 委派／模型／返工 | schema／角色／權限先 preflight；兩輪未完成重評 | 不匯入 Codex TOML／qualification；沒有自動 model router |
 | Context／session／接續 | repo checkpoint 加 supervised 手動續行 | 原生 resume 的身分/cwd/歷史另驗；不自動 fork、schedule 或 lifecycle dispatch |
 | Hermes Desktop／gateway／cron／Goal | 尚未支援 | 不能由 CLI 或 source inspection 推定其他 surfaces |

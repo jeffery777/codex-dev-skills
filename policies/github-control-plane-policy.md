@@ -97,7 +97,7 @@ that state for offline validation; do not let the validator access GitHub
 itself. Repeat the live readback immediately before an authorized merge because
 an earlier receipt or successful check can become stale.
 
-When that profile is selected, the hosted v2 collector is a trusted
+When that profile is selected, the hosted collector is a trusted
 default-branch control-plane client, not
 an executor of PR code. It resolves the live PR and explicitly targets the
 custom check at `pull_request.head.sha`; it must not infer that SHA from a

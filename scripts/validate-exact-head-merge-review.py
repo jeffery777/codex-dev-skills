@@ -3,7 +3,9 @@
 
 from __future__ import annotations
 
+import copy
 import hashlib
+import importlib.util
 import json
 import os
 import pathlib
@@ -16,6 +18,7 @@ from datetime import datetime
 MAX_INPUT_BYTES = 256 * 1024
 V1_CONTRACT = "exact-head-merge-review/v1"
 V2_CONTRACT = "exact-head-merge-readiness/v2"
+V3_CONTRACT = "exact-head-merge-readiness/v3"
 CONTRACT = V1_CONTRACT
 SHA = re.compile(r"[0-9a-f]{40}\Z")
 DIGEST = re.compile(r"[0-9a-f]{64}\Z")
@@ -761,15 +764,8 @@ def validate_v2_ci_policy(value: object, label: str, ci: list[dict[str, object]]
     return policy
 
 
-def validate_v2_payload(payload: object) -> tuple[str, int]:
-    """Validate a bounded snapshot normalized by the networked control plane."""
-    top = require_exact_fields(
-        payload,
-        "input",
-        frozenset(("contract", "receipt", "platform_snapshot", "gate")),
-    )
-    if top["contract"] != V2_CONTRACT:
-        raise ExactHeadMergeReviewError(f"contract must equal {V2_CONTRACT!r}")
+def validate_local_receipt(value):
+    """Check the complete advisory receipt before local adoption or hosted comparison."""
     receipt_fields = frozenset(
         (
             "repository", "pr_number", "receipt_sequence", "review_mode", "reviewed_base_sha",
@@ -779,20 +775,7 @@ def validate_v2_payload(payload: object) -> tuple[str, int]:
             "residual_risk", "pre_commit_evidence", "required_ci", "required_ci_policy",
         )
     )
-    receipt = require_exact_fields(top["receipt"], "receipt", receipt_fields)
-    snapshot = require_exact_fields(
-        top["platform_snapshot"],
-        "platform_snapshot",
-        frozenset(
-            (
-                "repository", "pr_number", "base_sha", "head_sha", "merge_base_sha",
-                "range_identity_digest", "readback", "state", "draft", "mergeable", "receipt_id",
-                "receipt_url", "platform_readback_at", "receipt_digest", "required_ci",
-                "required_ci_policy", "unresolved_review_threads", "review_threads_digest",
-                "findings_digest",
-            )
-        ),
-    )
+    receipt = require_exact_fields(value, "receipt", receipt_fields)
     repository = require_repository(receipt["repository"], "receipt.repository")
     pr_number = require_positive_integer(receipt["pr_number"], "receipt.pr_number")
     require_receipt_sequence(receipt["receipt_sequence"], "receipt.receipt_sequence")
@@ -824,6 +807,33 @@ def validate_v2_payload(payload: object) -> tuple[str, int]:
     receipt_ci = validate_v2_ci(receipt["required_ci"], "receipt.required_ci", repository, pr_number, head)
     receipt_policy = validate_v2_ci_policy(receipt["required_ci_policy"], "receipt.required_ci_policy", receipt_ci)
 
+    return (repository, pr_number, base, head, merge_base, range_identity_digest, threads_digest, findings_digest, receipt_ci, receipt_policy)
+
+
+def validate_v2_payload(payload: object) -> tuple[str, int]:
+    """Validate a bounded snapshot normalized by the networked control plane."""
+    top = require_exact_fields(
+        payload,
+        "input",
+        frozenset(("contract", "receipt", "platform_snapshot", "gate")),
+    )
+    if top["contract"] != V2_CONTRACT:
+        raise ExactHeadMergeReviewError(f"contract must equal {V2_CONTRACT!r}")
+    receipt = require_object(top["receipt"], "receipt")
+    snapshot = require_exact_fields(
+        top["platform_snapshot"],
+        "platform_snapshot",
+        frozenset(
+            (
+                "repository", "pr_number", "base_sha", "head_sha", "merge_base_sha",
+                "range_identity_digest", "readback", "state", "draft", "mergeable", "receipt_id",
+                "receipt_url", "platform_readback_at", "receipt_digest", "required_ci",
+                "required_ci_policy", "unresolved_review_threads", "review_threads_digest",
+                "findings_digest",
+            )
+        ),
+    )
+    (repository, pr_number, base, head, merge_base, range_identity_digest, threads_digest, findings_digest, receipt_ci, receipt_policy) = validate_local_receipt(receipt)
     for receipt_value, snapshot_field, validator, label in (
         (repository, "repository", require_repository, "repository"),
         (pr_number, "pr_number", require_positive_integer, "pr_number"),
@@ -876,16 +886,62 @@ def validate_v2_payload(payload: object) -> tuple[str, int]:
     return repository, pr_number
 
 
+def execution_module():
+    # Historical receipts do not need an installed local runner or its dependencies.
+    path = pathlib.Path(__file__).with_name("review_execution.py")
+    spec = importlib.util.spec_from_file_location("review_execution", path)
+    if not spec or not spec.loader:
+        raise ExactHeadMergeReviewError("review execution adapter unavailable")
+    module = importlib.util.module_from_spec(spec)
+    try:
+        spec.loader.exec_module(module)
+    except (OSError, ImportError) as exc:
+        raise ExactHeadMergeReviewError("review execution adapter unavailable") from exc
+    return module
+
+
+def validate_v3_payload(payload: object) -> tuple[str, int]:
+    """Check local execution bindings before reusing the stable v2 platform checks."""
+    top = require_exact_fields(payload, "input", frozenset(("contract", "receipt", "platform_snapshot", "gate")))
+    if top["contract"] != V3_CONTRACT:
+        raise ExactHeadMergeReviewError("current readiness requires v3 execution evidence")
+    normalized = copy.deepcopy(top)
+    receipt = require_object(normalized["receipt"], "receipt")
+    if "review_execution" not in receipt:
+        raise ExactHeadMergeReviewError("required current review execution verification is missing")
+    # Verify the full public receipt before removing v3-only data for stable v2 checks.
+    snapshot = require_object(normalized["platform_snapshot"], "platform_snapshot")
+    if snapshot.get("receipt_digest") != canonical_receipt_digest(receipt):
+        raise ExactHeadMergeReviewError("platform_snapshot.receipt_digest does not match full v3 receipt")
+    try:
+        execution_module().validate_bundle(receipt.pop("review_execution"), receipt)
+    except (ValueError, KeyError, TypeError) as exc:
+        raise ExactHeadMergeReviewError("review execution verification failed: " + str(exc)) from exc
+    normalized["contract"] = V2_CONTRACT
+    snapshot["receipt_digest"] = canonical_receipt_digest(receipt)
+    return validate_v2_payload(normalized)
+
+
+def validate_readiness_payload(payload: object) -> tuple[str, int]:
+    """Formal readiness never falls back to historical, unverified receipts."""
+    value = require_object(payload, "input")
+    if value.get("contract") != V3_CONTRACT:
+        raise ExactHeadMergeReviewError("current readiness requires v3 current execution verification; use --historical only for offline history")
+    return validate_v3_payload(payload)
+
+
 def validate_payload(payload: object) -> tuple[str, int]:
-    """Dispatch explicitly between the stable v1 and hosted-readiness v2 contracts."""
+    """Parse historical v1/v2 or current v3; formal callers use validate_readiness_payload."""
     value = require_object(payload, "input")
     contract = value.get("contract")
     if contract == V1_CONTRACT:
         return validate_v1_payload(payload)
     if contract == V2_CONTRACT:
         return validate_v2_payload(payload)
+    if contract == V3_CONTRACT:
+        return validate_v3_payload(payload)
     raise ExactHeadMergeReviewError(
-        f"contract must equal {V1_CONTRACT!r} or {V2_CONTRACT!r}"
+        f"contract must equal {V1_CONTRACT!r}, {V2_CONTRACT!r} or {V3_CONTRACT!r}"
     )
 
 
@@ -896,6 +952,9 @@ def validate_input(argument: str, stdin: object | None = None) -> tuple[str, int
 
 def main(argv: list[str] | None = None) -> int:
     arguments = sys.argv[1:] if argv is None else argv
+    historical = bool(arguments and arguments[0] == "--historical")
+    if historical:
+        arguments = arguments[1:]
     if len(arguments) != 1:
         print(
             "validate-exact-head-merge-review.py requires exactly one JSON input path or '-'",
@@ -903,11 +962,16 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 2
     try:
-        repository, pr_number = validate_input(arguments[0])
+        payload = load_json(read_input(arguments[0]))
+        repository, pr_number = validate_payload(payload) if historical else validate_readiness_payload(payload)
     except (OSError, ExactHeadMergeReviewError) as exc:
         print(f"exact-head merge-review validation failed: {exc}", file=sys.stderr)
         return 1
-    print(f"exact-head merge-review evidence valid for {repository} PR #{pr_number}")
+    if historical:
+        print(f"Historical record only for {repository} PR #{pr_number}. No current execution or merge readiness established.")
+    else:
+        print(f"exact-head merge-review evidence valid for {repository} PR #{pr_number}")
+        print("Execution provenance: OWNER attestation; hosted validation does not observe the local process. Local adopt rechecks original execution sources.")
     return 0
 
 

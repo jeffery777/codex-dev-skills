@@ -44,6 +44,8 @@ shards:
   - id: w02
     selectors:
       - tests.test_exact_head_merge_readiness_control_plane
+      - tests.test_review_execution
+      - tests.test_review_execution_controller
       - tests.test_gitnexus_hook
       - tests.test_installer_fault_boundaries.InstallerFaultBoundaryTests.test_all_receipt_readback_drift_preserves_unknown_and_original
       - tests.test_installer_fault_boundaries.InstallerFaultBoundaryTests.test_signal_after_history_receipt_promotion_keeps_complete_transaction
