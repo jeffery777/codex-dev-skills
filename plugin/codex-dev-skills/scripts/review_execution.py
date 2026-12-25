@@ -599,20 +599,23 @@ def require_failed_dispositions(findings, dispositions, *, changed=False):
 def collect_history(root, target, dispositions=None):
     result = []
     dispositions = [] if dispositions is None else dispositions
-    def same_pr(old):
-        return old["repository"].lower() == target["repository"].lower() and old["pr_number"] == target["pr_number"]
+
+    def shares_findings(old):
+        return old["repository"].lower() == target["repository"].lower() and (
+            old["pr_number"] == target["pr_number"] or old["head_sha"] == target["head_sha"]
+        )
 
     def changed(old):
         return old["head_sha"] != target["head_sha"] and old["diff_digest"] != target["diff_digest"]
 
     for path in root.glob("scan-*.json"):
         record = load(path)
-        if same_pr(record["target"]):
+        if shares_findings(record["target"]):
             require_failed_dispositions(record["findings"], dispositions, changed=changed(record["target"]))
     for ledger_path in root.glob("*/ledger.json"):
         if not (ledger_path.parent / "request.json").is_file():
             original = load(ledger_path.parent / "1/pre.json")["target"]
-            need(not same_pr(original), "missing registered request")
+            need(not shares_findings(original), "missing registered request")
     for request_path in sorted(root.glob("*/request.json")):
         try:
             request = load(request_path)
@@ -620,9 +623,9 @@ def collect_history(root, target, dispositions=None):
             task = request_path.parent.name
             label = task if NAME.fullmatch(task) else "unknown"
             raise EvidenceError("unreadable registered request for task " + label) from exc
-        # Base movement cannot erase findings about the same PR head. Selected
-        # executions still have to match the complete current range in validate_bundle.
-        if same_pr(request):
+        # A renumbered PR must resolve findings on the same head. Only the
+        # current PR's own executions can supply its review history.
+        if shares_findings(request):
             runs = [path for path in request_path.parent.iterdir() if path.is_dir() and path.name.isdecimal()]
             need((request_path.parent / "ledger.json").is_file(), "incomplete task registration: missing ledger")
             ledger = load(request_path.parent / "ledger.json")
@@ -631,7 +634,7 @@ def collect_history(root, target, dispositions=None):
             for run in sorted(runs, key=lambda path: int(path.name)):
                 if int(run.name) < len(runs) or ledger["state"] == "completed":
                     need((run / "result.json").is_file(), "missing completed generation")
-                if request["head_sha"] != target["head_sha"] or request["repository"] != target["repository"]:
+                if any(request[key] != target[key] for key in ("repository", "pr_number", "head_sha")):
                     if (run / "result.json").exists():
                         old = recheck(root, request["task"], generation=int(run.name))
                         require_failed_dispositions(old["findings"], dispositions, changed=changed(old["target"]))

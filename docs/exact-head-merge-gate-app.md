@@ -124,12 +124,37 @@ while the retention period is pending. If records are lost, note unknown
 prior results in `residual_risk` and keep unresolved findings open. Restore
 unreadable records only from a verified private backup.
 
-If initial registration stops, first confirm the process has ended. With
-intact storage, no generation input and no prior run, the CLI has not
-started. Record the interruption and preserve the whole task directory
-outside the ledger under the existing move policy before using a new task
-ID. If evidence is missing or a prior generation exists, preserve it in
-place and resolve the history before adoption.
+Within one repository, adoption checks unresolved findings from the same
+PR or the same head. If the PR number changes, resolve the findings on
+that head. Run the required roles for the new PR. An execution from
+another PR cannot fill a role. If both the number and head change,
+carry unresolved findings forward manually and record the limit in
+`residual_risk`.
+
+If registration stops, confirm the process has ended. Keep all records
+in place. If the ledger already says `running`, do not move the run.
+Use a new task ID and account for any findings before adoption.
+
+For the two registration failures below, stop adoption until recovery.
+With intact storage, confirm the interrupted generation has no `input`,
+`stdout`, `stderr`, `result.json` or `failure.json` and the CLI did not
+start. Record the interruption. Follow the [review artifact policy](../policies/review-artifact-policy.md).
+Check retention, protected records, other users, scope and the move
+preview. If retention is pending or explicit move authority is missing,
+keep the originals in place and mark recovery pending.
+
+Only after these checks and approval, preserve the affected files in
+private storage outside the ledger. Verify their contents after the move.
+
+- Initial registration with a request, no ledger and no prior run.
+  Move the whole interrupted task directory, then use a new task ID.
+- Interrupted `resume` before the ledger update. Verify the ledger still
+  names completed generation N, all prior records are intact and only
+  directory N+1 is extra. Move only that directory. Leave the ledger
+  and all prior generations unchanged. Retry the identical request
+  with `resume`.
+
+If any check is uncertain, stop and resolve the history before adoption.
 
 Review findings and coverage before `adopt --receipt receipt.json --requirements requirements.json --task pr173-deep --task pr173-security --output adopted.json`.
 Supply the required native inputs from `adopt --help`. The hosted gate

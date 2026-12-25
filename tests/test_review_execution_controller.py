@@ -179,6 +179,40 @@ class FormalControllerExecutionTests(unittest.TestCase):
             self.assertEqual(0, review.main([str(output)]))
         self.assertEqual(self.row, json.loads(output.read_bytes())["receipt"]["review_execution"]["executions"][0])
 
+    def test_renumbered_pr_requires_disposition_but_cannot_supply_the_current_role(self):
+        self.fixture.request.update(task="other", pr_number=17)
+        other = self.fixture.run_review(TEST_FINDINGS="1")
+        finding = other["findings"][0]
+        output = self.fixture.root / "renumbered.json"
+
+        def adopt(row, expected):
+            errors = io.StringIO()
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(errors):
+                rc = execution.main(["adopt", "--task", row["task"], "--receipt", str(self.receipt_path),
+                                     "--requirements", str(self.fixture.root / "requirements.json"),
+                                     "--reviewed-limitations", row["report_digest"], "--output", str(output)])
+            self.assertEqual(expected, rc, errors.getvalue())
+            self.assertEqual(expected == 0, output.exists())
+            return errors.getvalue()
+
+        self.assertIn(finding["finding_id"], adopt(self.row, 1))
+        receipt = json.loads(self.receipt_path.read_bytes())
+        receipt["dispositions"] = [dict(finding_id=finding["finding_id"], severity=finding["severity"],
+                                        disposition="rejected", evidence="Independently checked fixture")]
+        receipt["reviewed_findings_digest"] = execution.seal({k: receipt[k] for k in ("findings", "dispositions")})
+        fixed = dict(receipt, dispositions=[dict(receipt["dispositions"][0], disposition="fixed")])
+        fixed["reviewed_findings_digest"] = execution.seal({k: fixed[k] for k in ("findings", "dispositions")})
+        self.receipt_path.write_text(json.dumps(fixed))
+        self.assertIn(finding["finding_id"], adopt(self.row, 1))
+        self.receipt_path.write_text(json.dumps(receipt))
+        self.assertIn("execution target pr_number", adopt(other, 1))
+        adopt(self.row, 0)
+        self.receipt = json.loads(output.read_bytes())
+        self.assertEqual([self.row], self.receipt["review_execution"]["history"])
+        rc, _, errors = self.controller()
+        self.assertEqual(0, rc, errors)
+        self.assertEqual(["success"], self.trace)
+
     def test_native_scan_must_be_verified_before_adoption(self):
         directory = self.fixture.root / "scan"
         directory.mkdir()
@@ -232,6 +266,8 @@ print(json.dumps(dict(status="valid", manifestPath=str(root/"scan-manifest.json"
                 reason = "unresolved failed-attempt finding" if result["findings"] else "review coverage unresolved"
                 self.assertIn(reason, err.getvalue())
                 self.assertNotIn("Synthetic coverage note", err.getvalue())
+            if case == "other-pr-unresolved":
+                self.assertIn(other_id, err.getvalue())
             if case == "old":
                 self.assertIn("wrong reviewed scan manifest", err.getvalue())
 
@@ -291,6 +327,14 @@ print(json.dumps(dict(status="valid", manifestPath=str(root/"scan-manifest.json"
         receipt = json.loads(self.receipt_path.read_bytes())
         receipt["dispositions"] = [dict(finding_id=finding["finding_id"], severity="SHOULD-FIX",
                                         disposition="rejected", evidence="Controlled synthetic finding only")]
+        receipt["reviewed_findings_digest"] = execution.seal({k: receipt[k] for k in ("findings", "dispositions")})
+        self.receipt_path.write_text(json.dumps(receipt))
+        other = next(json.loads(p.read_bytes()) for p in self.fixture.state.glob("scan-*.json")
+                     if json.loads(p.read_bytes())["target"]["pr_number"] == 174)
+        other_id = other["findings"][0]["finding_id"]
+        self.assertNotEqual(other_id, finding["finding_id"])
+        run("other-pr-unresolved", scan, flagged, 1)
+        receipt["dispositions"].append(dict(receipt["dispositions"][0], finding_id=other_id))
         receipt["reviewed_findings_digest"] = execution.seal({k: receipt[k] for k in ("findings", "dispositions")})
         self.receipt_path.write_text(json.dumps(receipt))
         repeated = dict(findings, findings=[dict(id="open", occurrenceId=n) for n in ("a", "b")])

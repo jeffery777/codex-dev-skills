@@ -275,6 +275,43 @@ class ProducerTests(unittest.TestCase):
                 self.run_review()
         self.assertFalse((self.state / "merge").exists())
 
+    def test_interrupted_registration_recovery_preserves_prior_findings(self):
+        task = self.state / "merge"
+        save = execution.save
+
+        def interrupt(path, *args, **kwargs):
+            if path == task / "ledger.json":
+                raise OSError("interrupted ledger update")
+            return save(path, *args, **kwargs)
+
+        def contents(path):
+            return {p.relative_to(path): p.read_bytes() for p in path.rglob("*") if p.is_file()}
+
+        for resume in (False, True):
+            with self.subTest(resume=resume):
+                before = contents(task)
+                with mock.patch.object(execution, "save", side_effect=interrupt):
+                    with self.assertRaisesRegex(OSError, "interrupted ledger update"):
+                        execution.execute(self.state, self.request, resume=resume)
+                extra = task / "2" if resume else task
+                intact = contents(extra)
+                self.assertFalse(((extra if resume else extra / "1") / "input").exists())
+                reason = "missing registered generation" if resume else "missing ledger"
+                with self.assertRaisesRegex(execution.EvidenceError, reason):
+                    execution.collect_history(self.state, self.request)
+                preserved = self.root / ("saved-resume" if resume else "saved-initial")
+                extra.rename(preserved)
+                self.assertEqual(intact, contents(preserved))
+                self.assertEqual(before, contents(task))
+                if not resume:
+                    self.request["task"] = "retry"
+                    task = self.state / "retry"
+                    first = self.run_review(TEST_FINDINGS="1")
+        second = execution.execute(self.state, self.request, resume=True)
+        self.assertEqual([first, second], execution.collect_history(self.state, second["target"]))
+        with self.assertRaisesRegex(execution.EvidenceError, "retry.1.F1"):
+            execution.collect_history(self.state, dict(second["target"], pr_number=17))
+
     def test_interrupted_registration_never_publishes_partial_request(self):
         other = self.state / "other"
         other.mkdir()
@@ -414,11 +451,31 @@ class ProducerTests(unittest.TestCase):
             with self.assertRaisesRegex(execution.EvidenceError, "missing registered generation"):
                 execution.collect_history(self.state, dict(target, head_sha=head))
 
+    def test_renumbered_attempts_and_scan_require_dispositions_only_for_matching_heads(self):
+        for task, mode in (("failed", dict(TEST_RC="1")), ("incomplete", dict(TEST_STATUS="INCOMPLETE"))):
+            self.request["task"] = task
+            with self.assertRaises(execution.EvidenceError):
+                self.run_review(TEST_FINDINGS="1", **mode)
+        self.request.update(task="current", pr_number=17)
+        current = self.run_review()
+        target = current["target"]
+        execution.save(self.state / "scan-fixture.json", dict(target=dict(target, pr_number=173),
+                       findings=[dict(finding_id="scan.fixture", severity=None, detail_digest="a"*64)]))
+        dispositions = [dict(finding_id=key, severity="SHOULD-FIX", disposition="rejected",
+                             evidence="Checked fixture") for key in ("failed.1.F1", "incomplete.1.F1", "scan.fixture")]
+        for item in dispositions:
+            with self.subTest(omitted=item["finding_id"]), self.assertRaisesRegex(
+                    execution.EvidenceError, item["finding_id"]):
+                execution.collect_history(self.state, target, [d for d in dispositions if d != item])
+        self.assertEqual([current], execution.collect_history(self.state, target, dispositions))
+        self.assertEqual([], execution.collect_history(self.state, dict(target, pr_number=18, head_sha="1"*40)))
+
     def test_missing_request_cannot_hide_a_registered_review(self):
         first = self.run_review(TEST_FINDINGS="1")
         (self.state / "merge/request.json").rename(self.root / "lost-request")
-        with self.assertRaisesRegex(execution.EvidenceError, "missing registered request"):
-            execution.collect_history(self.state, first["target"])
+        for pr in (173, 17):
+            with self.assertRaisesRegex(execution.EvidenceError, "missing registered request"):
+                execution.collect_history(self.state, dict(first["target"], pr_number=pr))
 
     def test_stderr_only_completion_survives_failed_attempt(self):
         with self.assertRaises(execution.EvidenceError):
