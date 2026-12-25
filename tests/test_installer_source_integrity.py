@@ -851,6 +851,33 @@ exec "''' + real + '''" "$@"
                 self.assertEqual(entry["catalog_sha256"], receipt["source"]["catalog_sha256"])
                 inventory.check_payload(receipt["artifacts"], self.roots)
 
+    def test_issue484_mapping(self):
+        revision = "455acd2689b630258624da9a5c46fa76540e797a"
+        old, new = REGISTRY["catalogs"][45:47]
+        self.assertEqual(revision, new["reviewed_revision"])
+        self.assertEqual("0.50.0", new["version"])
+        source = self.fixed_source(revision)
+        self.assertEqual(new, inventory.load_source(source, REGISTRY["catalogs"])[0])
+
+        def sources(entry):
+            return {a["source"] for a in entry["groups"]["shared-review-gates"]["artifacts"]}
+
+        self.assertEqual(sources(new), sources(old) | {
+            "scripts/review_execution.py",
+            "agent-profiles/loop_v2a_routine_reviewer.toml",
+            "agent-profiles/loop_v2a_deep_reviewer.toml",
+            "agent-profiles/loop_v2a_security_reviewer.toml",
+        })
+
+    def test_issue484_same_version_roundtrip(self):
+        self.assert_same_version_roundtrip("455acd2689b630258624da9a5c46fa76540e797a", 46)
+
+    def test_issue484_receipt_failure_restores_tree(self):
+        self.assert_receipt_fault_restores_tree(
+            "0.50.0", "5e594286b36bd05b3d1017edc14b6812ac79ddea",
+            target_revision="455acd2689b630258624da9a5c46fa76540e797a",
+        )
+
     def test_v0500_recovery_and_source(self):
         revision = "5e594286b36bd05b3d1017edc14b6812ac79ddea"
         # Compare reviewed catalog history to the PR base, before the first candidate mapping.

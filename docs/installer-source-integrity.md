@@ -1,5 +1,19 @@
 # 固定來源安裝與回復 / Fixed-source installation and recovery
 
+## Issue #484 的 v0.50.0 審查執行紀錄
+
+第 47 筆與第 46 筆同為 v0.50.0。請核對來源提交及 `catalog.yaml` 的 SHA-256。
+
+| 映射 | 已審來源提交 | Catalog SHA-256 |
+|---|---|---|
+| 47 | `455acd2689b630258624da9a5c46fa76540e797a` | `4bb04af3308c00f3032e097097ec547fb1a62fcc00aa378695c48c393e3ccc1a` |
+| 46 | `5e594286b36bd05b3d1017edc14b6812ac79ddea` | `c25119fdec93ad4e2bbe365b958580ad025d0a9cd0e6c04f74c481207f652558` |
+
+請用含這兩筆映射的安裝器，以 `update --all --source <固定來源目錄>` 一併更新受管群組。
+回復到第 46 筆會移除共用範本中的 `scripts/review_execution.py` 及三份
+`loop_v2a_` 審查角色範本（routine、deep、security），並還原原有的驗證程式。
+這些範本與另行選用的代理設定分開管理。回復後無法用舊版工具產生 v3 執行證據。
+
 ## Issue #464 的 v0.50.0 升級與回復
 
 第 46 筆映射固定於 `5e594286b36bd05b3d1017edc14b6812ac79ddea`，保留前 45 筆。
