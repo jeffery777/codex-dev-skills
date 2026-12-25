@@ -223,6 +223,10 @@ sys.exit(int(os.environ.get("TEST_RC","0")))
 
 class ProducerTests(unittest.TestCase):
     def setUp(self):
+        # In-process CLI calls set a private umask for the rest of the process.
+        original_umask = os.umask(0o077)
+        os.umask(original_umask)
+        self.addCleanup(os.umask, original_umask)
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name).resolve()
