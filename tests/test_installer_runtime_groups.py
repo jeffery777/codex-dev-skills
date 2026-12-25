@@ -59,6 +59,31 @@ class InstallerBoundaryUnitTests(unittest.TestCase):
         self.addCleanup(self.temporary.cleanup)
         self.root = pathlib.Path(self.temporary.name).resolve()
 
+    def test_slash_in_nested_metadata_is_limited_to_short_description(self):
+        skill = self.root / "SKILL.md"
+        for header in ("description: local/team", "metadata:\n  short-description: Install from openai/skills"):
+            with self.subTest(header=header):
+                skill.write_text(f"---\nname: sample\n{header}\n---\n")
+                self.assertEqual("sample", inventory.declared_skill(skill))
+
+        for header in (
+            "name: local/team",
+            "name: sample\n  short-description: a/b",
+            "name: sample\nother:\n  short-description: a/b",
+            "name: sample\nmetadata:\n   short-description: a/b",
+            "name: sample\nmetadata:\n  other: a/b",
+            "name: sample\nmetadata:\n  short-description: ",
+            'name: sample\nmetadata:\n  short-description: "a/b"',
+            "name: sample\nmetadata:\n  short-description: - a/b",
+            "name: sample\nmetadata:\n  short-description: |\n    a/b",
+            "name: sample\nmetadata:\n  short-description: a/b\n  short-description: second",
+            "name: sample\nmetadata:\n  short-description: a/b\nname: second",
+        ):
+            with self.subTest(header=header):
+                skill.write_text(f"---\n{header}\n---\n")
+                with self.assertRaises(ValueError):
+                    inventory.declared_skill(skill)
+
     def test_diff_is_readonly_for_existing_partial_missing_and_error_targets(self) -> None:
         for case in ("existing", "partial", "missing", "invalid-group", "invalid-root", "symlink", "profiles"):
             with self.subTest(case=case):
@@ -592,6 +617,30 @@ class RuntimeGroupInstallerTests(InstallerFixture):
         self.assertNotEqual(0, result.returncode)
         self.assertFalse(self.receipt.exists())
         self.assertIn("unsupported JSON", result.stderr)
+
+    def test_builtin_short_description_preserves_unmanaged_skill_through_lifecycle(self):
+        builtin = self.home / ".codex/skills/.system/skill-installer/SKILL.md"
+        builtin.parent.mkdir(parents=True)
+        builtin.write_text("---\nname: skill-installer\nmetadata:\n  short-description: Install from openai/skills\n---\n")
+        before = tree_snapshot(builtin.parent)
+        managed = self.home / ".agents/skills/code-review-gate/SKILL.md"
+        for command, flags in (("install", []), ("update", ["--force"]), ("uninstall", ["--yes"])):
+            with self.subTest(command=command):
+                result = self.run_installer(command, "shared-review-gates", *flags)
+                self.assertEqual(0, result.returncode, result.stderr)
+                self.assertEqual(command != "uninstall", managed.is_file())
+                self.assertEqual(before, tree_snapshot(builtin.parent))
+
+    def test_builtin_short_description_does_not_hide_a_managed_name(self):
+        self.seed(CURRENT_VERSION, groups=["shared-review-gates"])
+        builtin = self.home / ".codex/skills/.system/other/SKILL.md"
+        builtin.parent.mkdir(parents=True)
+        builtin.write_text("---\nname: closure-triage\nmetadata:\n  short-description: Install from openai/skills\n---\n")
+        before = self.snapshot()
+        result = self.run_installer("uninstall", "shared-review-gates", "--yes")
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn("duplicate skill discovery source", result.stderr)
+        self.assertEqual(before, self.snapshot())
 
     def test_shadow_source_blocks_all_skill_changes(self):
         self.seed(CURRENT_VERSION, groups=["shared-review-gates"])

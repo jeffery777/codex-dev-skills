@@ -344,7 +344,9 @@ def declared_skill(path: Path) -> str:
         if line.startswith(" "):
             key, _, value = line.partition(":")
             value = value.strip(" ")
-            if (not nested or not re.fullmatch(r"  [A-Za-z0-9_-]+: [A-Za-z0-9 _.-]+", line)
+            pattern = (r"  short-description: [A-Za-z0-9 _./-]+"
+                       if key == "  short-description" else r"  [A-Za-z0-9_-]+: [A-Za-z0-9 _.-]+")
+            if (not nested or not re.fullmatch(pattern, line)
                     or not value or value == "-" or value.startswith("- ")):
                 fail(f"unsupported nested skill metadata: {path}")
             key = "metadata." + key.strip()
