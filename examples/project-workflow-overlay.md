@@ -56,7 +56,9 @@ Before merge, re-check:
 
 Do not merge until the required merge review has no unresolved blocking findings and the maintainer has authorized the merge.
 
-For an existing PR, require `exact-head-merge-review/v1` evidence bound to the
+For an existing PR, use `review_execution.py adopt` only with the GitHub
+exact-head enforcement profile. Other profiles retain their own review
+evidence without this automated check. Bind current Merge Review evidence to the
 current repository, change request, base/head/merge-base, diff, deterministic
 verification, findings, dispositions and code/documentation coherence.
 Report provider enforcement separately. Hosted CI, review threads and platform

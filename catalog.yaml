@@ -78,6 +78,10 @@ groups:
       - source: policies/review-artifact-policy.md
       - source: policies/runtime-compatibility-policy.md
       - source: policies/security-review-escalation-policy.md
+      - source: agent-profiles/loop_v2a_routine_reviewer.toml
+      - source: agent-profiles/loop_v2a_deep_reviewer.toml
+      - source: agent-profiles/loop_v2a_security_reviewer.toml
+      - source: scripts/review_execution.py
       - source: scripts/validate-exact-head-merge-review.py
       - source: scripts/collect-exact-head-merge-readiness.py
       - source: templates/orchestration/agent-task-brief.template.md

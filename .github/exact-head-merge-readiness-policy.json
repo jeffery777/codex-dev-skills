@@ -1,7 +1,7 @@
 {
   "contract": "exact-head-merge-readiness-policy/v1",
   "check_context": "Exact-Head Merge Readiness",
-  "receipt_contract": "exact-head-merge-readiness/v2",
+  "receipt_contract": "exact-head-merge-readiness/v3",
   "required_upstream_workflows": [
     {
       "check_context": "Validate repository",

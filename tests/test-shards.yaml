@@ -19,6 +19,7 @@ shards:
       - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_extra_file_diagnostic_is_bounded_and_single_line
       - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_issue428_recovery_mapping
       - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_issue430_delegation_mapping
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_issue484_mapping
       - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_manual_retro_mapping_preserves_thirteen_catalogs_and_real_identity
       - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_same_version_catalog_change_requires_all_in_both_directions
       - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_v040_diagnostics_to_current_roundtrip_preserves_payload_core_profiles_and_unmanaged
@@ -44,6 +45,8 @@ shards:
   - id: w02
     selectors:
       - tests.test_exact_head_merge_readiness_control_plane
+      - tests.test_review_execution
+      - tests.test_review_execution_controller
       - tests.test_gitnexus_hook
       - tests.test_installer_fault_boundaries.InstallerFaultBoundaryTests.test_all_receipt_readback_drift_preserves_unknown_and_original
       - tests.test_installer_fault_boundaries.InstallerFaultBoundaryTests.test_signal_after_history_receipt_promotion_keeps_complete_transaction
@@ -88,6 +91,7 @@ shards:
       - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_core_root_rollback_restores_old_directory_set_after_lock_failure
       - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_issue421_handoff_mapping
       - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_issue430_same_version_roundtrip
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_issue484_same_version_roundtrip
       - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_preexisting_unowned_empty_core_root_is_preserved
       - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_v039_manual_retro_to_v040_roundtrip_preserves_core_and_profiles
       - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_v040_bridge_roundtrip_requires_all_and_preserves_core_and_profiles
@@ -223,6 +227,7 @@ shards:
       - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_issue421_receipt_failure_restores_tree
       - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_issue423_same_version_roundtrip
       - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_issue430_receipt_failure_restores_tree
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_issue484_receipt_failure_restores_tree
       - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_superseded_v0412_payload_is_rejected_despite_identical_catalog
       - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_traceability_mapping_preserves_previous_catalogs_and_real_identity
       - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_v040_integrated_to_current_receipt_fault_restores_exact_tree

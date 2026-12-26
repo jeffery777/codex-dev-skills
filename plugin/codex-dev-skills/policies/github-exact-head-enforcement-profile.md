@@ -23,8 +23,7 @@ separate dimension and is invalidated only by the content contract's rules.
 
 ## Receipt And Snapshot
 
-`exact-head-merge-review/v1` remains the advisory GitHub review-receipt
-vocabulary. `exact-head-merge-readiness/v2` is the hosted, platform-enforced
+`exact-head-merge-review/v1` records historical GitHub platform evidence. `exact-head-merge-readiness/v3` is the hosted, platform-enforced
 normalized envelope with exactly `contract`, `receipt`, `platform_snapshot`,
 and `gate` top-level fields. The complete strict JSON receipt is authoritative;
 Markdown scraping must not reconstruct it.
@@ -49,6 +48,13 @@ authorize merge, or replace final live readback. Source and plugin checkouts use
 `scripts/validate-exact-head-merge-review.py`; filesystem installation uses the
 same installed script with one explicit normalized JSON input path or bounded
 stdin.
+
+Set `receipt_contract` to
+`exact-head-merge-readiness/v3`. Keep `review_execution.py` beside the
+validator and the routine, deep and security profiles in the sibling
+`agent-profiles/` directory. Use Python 3.11+ and `scripts/review_execution.py run`, then `adopt`, to
+prepare a current receipt. Existing v2 receipts need a new v3 execution.
+See the source guide `docs/exact-head-merge-gate-app.md` for the input formats.
 
 ## Connector-First Control Plane
 
@@ -109,7 +115,7 @@ the collected CI and snapshot policy use the effective head blob. Cross-pair
 receipts use the repository policy reference suffixed with
 `#transition-sha256=<canonical transition digest>`; ordinary references remain
 unchanged. This digest identifies configuration, not review or authentication.
-The normalized envelope stays v2 with no additional authoritative fields.
+The normalized envelope stays v3 with no additional authoritative fields.
 
 The trusted checkout's policy is read once. After starting the fresh App check,
 before success publication, and after completed-check/native-latest readback,
@@ -145,7 +151,7 @@ run, or a recognized pending/non-success upstream result is a known blocking
 prerequisite. Only after publishing an App `failure` and confirming its complete
 identity/content and native-latest selection may the controller exit zero with
 an explicit blocked diagnostic. This is not readiness success and produces no
-v2 success envelope. An irrelevant comment remains a no-op.
+v3 success envelope. An irrelevant comment remains a no-op.
 
 Malformed/unknown upstream states, invalid receipts, drift, API/schema errors,
 App identity conflicts, and publication/readback faults remain nonzero even

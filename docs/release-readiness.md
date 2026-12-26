@@ -604,12 +604,16 @@ For an existing PR, apply `policies/exact-head-merge-review-contract.md` before
 reporting merge readiness. Pre-commit review evidence is input only. Require
 successful exact-head hosted CI, current base/head/merge-base and range identity,
 closed findings, zero unresolved threads, and an authorized platform-visible
-receipt that was read back and validated as `exact-head-merge-review/v1`.
-Repeat the complete Merge Review whenever the PR head changes.
+receipt that was read back. The `exact-head-merge-review/v1` snapshot
+records historical platform evidence only. Repeat the complete Merge Review whenever
+the PR head changes.
 
-Where a repository has configured platform enforcement, additionally require a
+Only the GitHub exact-head enforcement profile supports automated execution
+verification with `scripts/review_execution.py adopt`. Other projects retain
+their provider-neutral review evidence without this automated check.
+For the GitHub profile, verify execution with `adopt` and require a
 successful dedicated-App `Exact-Head Merge Readiness` check validated as
-`exact-head-merge-readiness/v2`. Its trusted default-branch collector must
+`exact-head-merge-readiness/v3`. Its trusted default-branch collector must
 attach the check to the live PR head without executing PR-head code. The strict
 JSON receipt, its digest, the upstream CI set, and check/App identity all bind
 the readiness result. GitHub natively blocks stale heads and unresolved

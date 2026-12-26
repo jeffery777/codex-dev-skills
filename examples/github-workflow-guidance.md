@@ -101,16 +101,18 @@ For a PR merge readiness task:
 4. Fetch GitHub changed files, comments, reviews, workflow runs, statuses, and
    unresolved threads, then bind them to the exact repository, PR, base, head,
    merge base, and diff identity.
-5. Reconcile local evidence with platform evidence and validate the normalized
-   `exact-head-merge-review/v1` snapshot offline with
-   `./scripts/project-python scripts/validate-exact-head-merge-review.py <snapshot.json>`.
-   When the repository configures hosted enforcement, also verify the
-   `exact-head-merge-readiness/v2` envelope and its dedicated-App
-   `Exact-Head Merge Readiness` check are attached to the live PR head. The
+5. Reconcile current Merge Review evidence with platform evidence.
+   Without the GitHub exact-head profile, retain the project's current
+   review evidence. Automated execution verification is unavailable there.
+   With that hosted profile, verify execution using
+   `scripts/review_execution.py adopt`. The
    authoritative receipt comes from a complete strict JSON body; never use
    Markdown scraping as the evidence contract.
 6. Post a Merge Review receipt only when the maintainer explicitly authorizes
    that platform write, then read the receipt back and bind its digest.
+   With the hosted profile, verify the `exact-head-merge-readiness/v3`
+   envelope and dedicated-App `Exact-Head Merge Readiness` check against
+   the live PR head after receipt publication.
 7. Merge only when the maintainer explicitly authorizes merge, required
    dedicated-App readiness is successful, a final live readback still matches
    every receipt and gate binding, and no blockers remain. The controller must

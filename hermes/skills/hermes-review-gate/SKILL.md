@@ -48,10 +48,12 @@ or required by repo policy. Declare the mode and exact scope before starting.
    rejected scan. Re-review fixes proportionally; reuse unchanged evidence only
    with matching scope, bytes, assumptions, policy and environment.
 6. For merge read `../../policies/exact-head-merge-review-contract.md`. Use
-   `../../templates/review/merge-review-report.template.md` and the offline
-   `../../scripts/validate-exact-head-merge-review.py` (Python 3.10+ standard
-   library) for the actual receipt. The script validates supplied evidence;
-   it is not independent review or live platform collection. Missing platform
+   `../../templates/review/merge-review-report.template.md`. The bundled
+   `../../scripts/validate-exact-head-merge-review.py --historical FILE`
+   reads v1/v2 history only (Python 3.10+). For current v3 evidence run
+   the validator without `--historical` from the matching Codex source or
+   plugin with Python 3.11+, `review_execution.py` and reviewer profiles.
+   Validation cannot replace review or live collection. Missing platform
    evidence remains unknown. Always repeat full review for a changed PR head.
 7. Use the repo-selected provider profile only. For GitHub read
    `../../policies/github-control-plane-policy.md` and
