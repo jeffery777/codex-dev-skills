@@ -6,7 +6,7 @@
 
 | 映射 | 已審來源提交 | Catalog SHA-256 |
 |---|---|---|
-| 47 | `455acd2689b630258624da9a5c46fa76540e797a` | `4bb04af3308c00f3032e097097ec547fb1a62fcc00aa378695c48c393e3ccc1a` |
+| 47 | `d73b6b22db9f85d61c0ea26e54fe8b49af9ecf63` | `4bb04af3308c00f3032e097097ec547fb1a62fcc00aa378695c48c393e3ccc1a` |
 | 46 | `5e594286b36bd05b3d1017edc14b6812ac79ddea` | `c25119fdec93ad4e2bbe365b958580ad025d0a9cd0e6c04f74c481207f652558` |
 
 請用含這兩筆映射的安裝器，以 `update --all --source <固定來源目錄>` 一併更新受管群組。

@@ -826,9 +826,10 @@ exec "''' + real + '''" "$@"
                 changed = {name for name in original if original[name] != expected[name]}
                 self.assertEqual(changed_roles if entry is new else set(), changed)
 
-    def assert_same_version_roundtrip(self, revision, prior_count):
+    def assert_same_version_roundtrip(self, revision, prior_count, *, baseline=None):
+        baseline = baseline or revision
         prior = json.loads(subprocess.check_output(
-            ["git", "-C", str(ROOT), "show", f"{revision}:installer/source-catalogs.json"]))
+            ["git", "-C", str(ROOT), "show", f"{baseline}:installer/source-catalogs.json"]))
         self.assertEqual(prior_count, len(prior["catalogs"]))
         self.assertEqual(prior["catalogs"], REGISTRY["catalogs"][:prior_count])
         old, new = REGISTRY["catalogs"][prior_count - 1:prior_count + 1]
@@ -852,7 +853,7 @@ exec "''' + real + '''" "$@"
                 inventory.check_payload(receipt["artifacts"], self.roots)
 
     def test_issue484_mapping(self):
-        revision = "455acd2689b630258624da9a5c46fa76540e797a"
+        revision = "d73b6b22db9f85d61c0ea26e54fe8b49af9ecf63"
         old, new = REGISTRY["catalogs"][45:47]
         self.assertEqual(revision, new["reviewed_revision"])
         self.assertEqual("0.50.0", new["version"])
@@ -870,12 +871,17 @@ exec "''' + real + '''" "$@"
         })
 
     def test_issue484_same_version_roundtrip(self):
-        self.assert_same_version_roundtrip("455acd2689b630258624da9a5c46fa76540e797a", 46)
+        # The corrected payload already includes the draft mapping. Compare
+        # against the last source before that mapping was introduced.
+        self.assert_same_version_roundtrip(
+            "d73b6b22db9f85d61c0ea26e54fe8b49af9ecf63", 46,
+            baseline="455acd2689b630258624da9a5c46fa76540e797a",
+        )
 
     def test_issue484_receipt_failure_restores_tree(self):
         self.assert_receipt_fault_restores_tree(
             "0.50.0", "5e594286b36bd05b3d1017edc14b6812ac79ddea",
-            target_revision="455acd2689b630258624da9a5c46fa76540e797a",
+            target_revision="d73b6b22db9f85d61c0ea26e54fe8b49af9ecf63",
         )
 
     def test_v0500_recovery_and_source(self):

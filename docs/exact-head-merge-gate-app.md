@@ -127,9 +127,10 @@ unreadable records only from a verified private backup.
 Within one repository, adoption checks unresolved findings from the same
 PR or the same head. If the PR number changes, resolve the findings on
 that head. Run the required roles for the new PR. An execution from
-another PR cannot fill a role. If both the number and head change,
-carry unresolved findings forward manually and record the limit in
-`residual_risk`.
+another PR cannot fill a role. Compare the current PR number and head
+with the run that reported each finding. If both differ, for example
+after a fix on a replacement PR, carry unresolved findings forward
+manually and record the limit in `residual_risk`.
 
 If registration stops, confirm the process has ended. Keep all records
 in place. If the ledger already says `running`, do not move the run.
@@ -144,15 +145,17 @@ preview. If retention is pending or explicit move authority is missing,
 keep the originals in place and mark recovery pending.
 
 Only after these checks and approval, preserve the affected files in
-private storage outside the ledger. Verify their contents after the move.
+private storage outside the repository's review record directory.
+Verify their contents after the move.
 
 - Initial registration with a request, no ledger and no prior run.
   Move the whole interrupted task directory, then use a new task ID.
 - Interrupted `resume` before the ledger update. Verify the ledger still
-  names completed generation N, all prior records are intact and only
-  directory N+1 is extra. Move only that directory. Leave the ledger
-  and all prior generations unchanged. Retry the identical request
-  with `resume`.
+  names completed generation N and all prior records are intact.
+  The only extra numbered directory must be N+1. An interrupted write
+  can also leave a `.pending-*` file in the task directory. Keep it
+  in place. Move only N+1. Leave `ledger.json` and all prior generations
+  unchanged. Retry the identical request with `resume`.
 
 If any check is uncertain, stop and resolve the history before adoption.
 
