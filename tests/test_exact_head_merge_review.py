@@ -487,19 +487,20 @@ class ExactHeadMergeReviewTests(unittest.TestCase):
     def test_cli_success_and_failure(self) -> None:
         valid = self.write_payload(valid_payload())
         result = subprocess.run(
-            [str(ROOT / "scripts/project-python"), str(MODULE_PATH), str(valid)],
+            [str(ROOT / "scripts/project-python"), str(MODULE_PATH), "--historical", str(valid)],
             cwd=ROOT,
             capture_output=True,
             text=True,
             check=False,
         )
         self.assertEqual(0, result.returncode, result.stderr)
-        self.assertIn("evidence valid", result.stdout)
+        self.assertIn("Historical record only", result.stdout)
+        self.assertNotIn("evidence valid", result.stdout)
         failed = valid_payload()
         failed["receipt"]["merge_authorized"] = True  # type: ignore[index]
         invalid = self.write_payload(failed)
         result = subprocess.run(
-            [str(ROOT / "scripts/project-python"), str(MODULE_PATH), str(invalid)],
+            [str(ROOT / "scripts/project-python"), str(MODULE_PATH), "--historical", str(invalid)],
             cwd=ROOT,
             capture_output=True,
             text=True,

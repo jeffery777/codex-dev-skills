@@ -1575,9 +1575,9 @@ Choose exactly one distribution path for a Codex profile.
 
 The repo-scoped marketplace at `.agents/plugins/marketplace.json` points to the
 narrow generated package at `plugin/codex-dev-skills/`, not the checkout root.
-That package contains only the manifest, tracked skills, and allowlisted shared
-policy/template/runtime-contract resources. Canonical sources remain under the
-top-level `skills/`, `policies/`, `templates/`, and `docs/` trees; run
+The package contains the manifest, tracked skills, allowlisted shared
+resources, review scripts and reviewer profiles. Canonical sources include
+`skills/`, `policies/`, `templates/`, `docs/`, `scripts/` and `agent-profiles/`. Run
 `./scripts/project-python scripts/sync-plugin-package.py --write` after changing
 packaged sources and verify parity without `--write`. This prevents ignored or
 untracked checkout state from entering the Codex plugin cache: verification

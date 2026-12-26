@@ -121,8 +121,8 @@ def parse_policy(data: bytes) -> dict[str, object]:
     policy = validator.require_exact_fields(raw, "policy", fields)
     if policy["check_context"] != validator.GATE_CONTEXT:
         raise ControlPlaneError("policy check_context is not the fixed gate context")
-    if policy["receipt_contract"] != validator.V2_CONTRACT:
-        raise ControlPlaneError("policy receipt_contract is not v2")
+    if policy["receipt_contract"] != validator.V3_CONTRACT:
+        raise ControlPlaneError(f"unsupported receipt contract: expected {validator.V3_CONTRACT}")
     checks = policy["required_upstream_workflows"]
     if not isinstance(checks, list) or not checks:
         raise ControlPlaneError("policy requires at least one upstream check")
@@ -857,7 +857,7 @@ def build_envelope(
         "findings_digest": findings_digest,
     }
     gate = {**gate, "head_sha": head, "conclusion": "success"}
-    return {"contract": validator.V2_CONTRACT, "receipt": receipt, "platform_snapshot": snapshot, "gate": gate}
+    return {"contract": policy["receipt_contract"], "receipt": receipt, "platform_snapshot": snapshot, "gate": gate}
 
 
 def event_receipt_decision(event: dict[str, object], *, current_receipt_id: int | None, explicit_receipt_id: int | None, repository: str, pr_number: int, maximum: int, trusted_associations: set[str]) -> tuple[bool, int | None]:
@@ -1029,7 +1029,7 @@ def run(args: argparse.Namespace) -> dict[str, object] | None:
             policy,
             gate,
         )
-        validator.validate_payload(first)
+        validator.validate_readiness_payload(first)
         if (
             validator.canonical_receipt_digest(first["receipt"])
             != selected_receipt_digest
@@ -1047,7 +1047,7 @@ def run(args: argparse.Namespace) -> dict[str, object] | None:
             policy,
             gate,
         )
-        validator.validate_payload(envelope)
+        validator.validate_readiness_payload(envelope)
         if (
             validator.canonical_receipt_digest(envelope["receipt"])
             != selected_receipt_digest
@@ -1065,7 +1065,7 @@ def run(args: argparse.Namespace) -> dict[str, object] | None:
             selected_receipt_digest,
         )
         success_title = "Exact-head merge evidence is current"
-        success_summary = f"Evidence digest: `{digest}`\n\nHead: `{head}`"
+        success_summary = f"Evidence digest: `{digest}`\n\nHead: `{head}`\n\nExecution provenance is OWNER-attested; this hosted controller does not observe the local reviewer process."
         confirm_current_policy(repository_read_client, args.repository, policy_path, loaded_policy_blob)
         update_check(client, check_id, "success", success_title, success_summary, completed_external_id)
         confirm_completed_gate_check(
