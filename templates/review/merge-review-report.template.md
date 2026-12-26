@@ -35,6 +35,32 @@
 - Repository-provided commands/results:
 - Security Diff Scan scope/source revision/result when required:
 
+### Security evidence
+
+Use the governing policy and plan. Record security review, Security Diff Scan
+and full-repository scan separately. Cite the reason for non-applicability.
+Keep capability (including UNAVAILABLE), execution (including NOT_RUN or
+UNKNOWN) and verdict distinct. Use only shareable references.
+
+- Verify each original report comes from an approved source. Check the tool,
+  completion and actual coverage against the required scope. Verify runtime,
+  model, independence and effective read-only access where required.
+- Compare each actual target with the repository and candidate above.
+  Check base, head, merge base and complete diff digest for changes, including
+  any uncommitted content in scope. Check the snapshot for a full scan.
+  Record actual scope, source revision, result, exclusions, limitations,
+  unresolved findings and dispositions.
+- Stop the dependent action on missing, partial, stale or conflicting evidence.
+  A later success alone cannot close an earlier finding. Identify the gap,
+  owner and recovery step. Read back unknown requests before retrying.
+- For a policy-permitted exception, record the authority, decision, reason,
+  candidate, check, delivery action and residual risk. Never mark an unrun
+  check as passed or waive mandatory independence, exact-head or authorization.
+
+An official scan cannot replace a required independent reviewer or vice
+versa. Never use adoption as a read-only preview. It can register findings
+before rejecting incomplete coverage.
+
 ## Finding Dispositions
 
 - Finding ID/severity/disposition/evidence:

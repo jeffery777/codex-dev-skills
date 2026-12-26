@@ -852,6 +852,55 @@ exec "''' + real + '''" "$@"
                 self.assertEqual(entry["catalog_sha256"], receipt["source"]["catalog_sha256"])
                 inventory.check_payload(receipt["artifacts"], self.roots)
 
+    def test_issue510_template_mapping(self):
+        revision = "c0a3a50268a0bfcc6c945c77eb4f7da1b40b7a87"
+        baseline = "66cd9536397642997ee4a6309043a731a3ccecd3"
+        prior = json.loads(subprocess.check_output(
+            ["git", "-C", str(ROOT), "show", f"{baseline}:installer/source-catalogs.json"]))
+        self.assertEqual(47, len(prior["catalogs"]))
+        self.assertEqual(prior["catalogs"], REGISTRY["catalogs"][:47])
+        old, new = REGISTRY["catalogs"][46:48]
+        self.assertEqual(revision, new["reviewed_revision"])
+        self.assertEqual("0.50.0", new["version"])
+        self.assertNotEqual(old["catalog_sha256"], new["catalog_sha256"])
+        source = self.fixed_source(revision)
+        self.assertEqual(new, inventory.load_source(source, REGISTRY["catalogs"])[0])
+
+        # Only these three content hashes may differ within the managed groups.
+        expected = json.loads(json.dumps(old))
+        expected.update(reviewed_revision=revision, catalog_sha256=hashlib.sha256(
+            (source / "catalog.yaml").read_bytes()).hexdigest())
+        changed = {
+            "templates/orchestration/implementation-plan.template.md",
+            "templates/orchestration/integration-review-report.template.md",
+            "templates/review/merge-review-report.template.md",
+        }
+        for group in expected["groups"].values():
+            for artifact in group["artifacts"]:
+                path = artifact["source"]
+                if path in changed:
+                    digest = hashlib.sha256((source / path).read_bytes()).hexdigest()
+                    entry = artifact["files"][""]
+                    self.assertNotEqual(entry["sha256"], digest)
+                    entry["sha256"] = digest
+                    changed.remove(path)
+        self.assertFalse(changed)
+        self.assertEqual(expected, new)
+
+        template = "templates/orchestration/implementation-plan.template.md"
+        (source / template).write_bytes(subprocess.check_output(
+            ["git", "-C", str(ROOT), "show", f"{old['reviewed_revision']}:{template}"]))
+        with self.assertRaisesRegex(ValueError, "source payload differs from reviewed catalog"):
+            inventory.load_source(source, REGISTRY["catalogs"])
+
+    def test_issue510_same_version_roundtrip(self):
+        self.assert_release_roundtrip(*REGISTRY["catalogs"][46:48], "0.50.0")
+
+    def test_issue510_receipt_failure_restores_tree(self):
+        old, new = REGISTRY["catalogs"][46:48]
+        self.assert_receipt_fault_restores_tree(
+            old["version"], old["reviewed_revision"], target_revision=new["reviewed_revision"])
+
     def test_issue484_mapping(self):
         revision = "d73b6b22db9f85d61c0ea26e54fe8b49af9ecf63"
         old, new = REGISTRY["catalogs"][45:47]

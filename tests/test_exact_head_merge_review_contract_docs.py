@@ -118,6 +118,9 @@ class ExactHeadMergeReviewContractDocsTests(unittest.TestCase):
 
     def test_report_template_separates_content_and_provider_evidence(self) -> None:
         template = read("templates/review/merge-review-report.template.md")
+        self.assertEqual(template.splitlines().count(
+            "- Security Diff Scan scope/source revision/result when required:"
+        ), 1)
         for field in (
             "Content Review",
             "Platform Enforcement",
@@ -136,6 +139,39 @@ class ExactHeadMergeReviewContractDocsTests(unittest.TestCase):
         ):
             with self.subTest(field=field):
                 self.assertIn(field, template)
+
+    def test_security_evidence_prompts_follow_the_candidate_across_stages(self) -> None:
+        checks = {
+            "orchestration/implementation-plan": (
+                "independent deep design review", "threat analysis before implementation",
+                "non-applicable check", "qualification requirements", "approving authority",
+            ),
+            "orchestration/integration-review-report": (
+                "integrated candidate", "missing reference", "stale plan",
+                "conflicting result blocks", "before any retry", "only partly covered",
+            ),
+            "review/merge-review-report": (
+                "security review, Security Diff Scan and full-repository scan separately",
+                "UNAVAILABLE", "NOT_RUN", "UNKNOWN", "effective read-only access",
+                "approved source", "actual coverage against the required scope",
+                "complete diff digest", "uncommitted content", "snapshot for a full scan",
+                "later success alone cannot close", "candidate, check, delivery action",
+                "Never use adoption as a read-only preview",
+                "An official scan cannot replace a required independent reviewer or vice versa.",
+            ),
+        }
+        for name, prompts in checks.items():
+            section = {
+                "orchestration/implementation-plan": "## Review Plan",
+                "orchestration/integration-review-report": "## Review Evidence",
+                "review/merge-review-report": "### Security evidence",
+            }[name]
+            report = read(f"templates/{name}.template.md")
+            self.assertEqual(report.splitlines().count(section), 1)
+            text = " ".join(report.split(section + "\n", 1)[1].split("\n##", 1)[0].split())
+            for prompt in prompts:
+                with self.subTest(name=name, prompt=prompt):
+                    self.assertIn(prompt, text)
 
     def test_fix_reviews_are_proportional_but_new_head_repeats_merge_review(self) -> None:
         combined = "\n".join(
