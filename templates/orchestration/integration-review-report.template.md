@@ -26,6 +26,14 @@ verifiable premises, actual responsibility and a failure stop/handoff. -->
 
 ## Review Evidence
 
+Link the current plan and recheck its security evidence against the
+integrated candidate. Use shareable references only. List required checks
+that are missing, unfinished, only partly covered or bound to a different
+candidate. Stop dependent actions for these gaps or unverified reviewer
+qualifications. A missing reference, stale plan or conflicting result blocks
+the dependent action until resolved. Name the owner and evidence needed to
+resume. Reconcile an unknown request before any retry.
+
 - Review primitives run:
   - `<code-review | docs-review | code-review-deep | none>`
 - Formal gates run:
