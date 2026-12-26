@@ -852,6 +852,42 @@ exec "''' + real + '''" "$@"
                 self.assertEqual(entry["catalog_sha256"], receipt["source"]["catalog_sha256"])
                 inventory.check_payload(receipt["artifacts"], self.roots)
 
+    def test_issue512_report_binding_mapping(self):
+        revision = "3602c538e28412a1fcb289d16c78d3e5395b39f0"
+        prior = json.loads(subprocess.check_output(
+            ["git", "-C", str(ROOT), "show", f"{revision}:installer/source-catalogs.json"]))
+        self.assertEqual(48, len(prior["catalogs"]))
+        self.assertEqual(prior["catalogs"], REGISTRY["catalogs"][:48])
+        old, new = REGISTRY["catalogs"][47:49]
+        section = (ROOT / "docs/installer-source-integrity.md").read_text().split("## Issue #512 ", 1)[1].split("\n## ", 1)[0]
+        self.assertIn(revision, section)
+        self.assertIn(new["catalog_sha256"], section)
+        self.assertEqual(revision, new["reviewed_revision"])
+        source = self.fixed_source(revision)
+        self.assertEqual(new, inventory.load_source(source, REGISTRY["catalogs"])[0])
+        expected = json.loads(json.dumps(old))
+        expected.update(reviewed_revision=revision, catalog_sha256=hashlib.sha256(
+            (source / "catalog.yaml").read_bytes()).hexdigest())
+        script = "scripts/review_execution.py"
+        entry, = (a["files"][""] for g in expected["groups"].values()
+                  for a in g["artifacts"] if a["source"] == script)
+        digest = hashlib.sha256((source / script).read_bytes()).hexdigest()
+        self.assertNotEqual(entry["sha256"], digest)
+        entry["sha256"] = digest
+        self.assertEqual(expected, new)
+        (source / script).write_bytes(subprocess.check_output(
+            ["git", "-C", str(ROOT), "show", f"{old['reviewed_revision']}:{script}"]))
+        with self.assertRaisesRegex(ValueError, "source payload differs from reviewed catalog"):
+            inventory.load_source(source, REGISTRY["catalogs"])
+
+    def test_issue512_same_version_roundtrip(self):
+        self.assert_release_roundtrip(*REGISTRY["catalogs"][47:49], "0.50.0")
+
+    def test_issue512_receipt_failure_restores_tree(self):
+        old, new = REGISTRY["catalogs"][47:49]
+        self.assert_receipt_fault_restores_tree(
+            old["version"], old["reviewed_revision"], target_revision=new["reviewed_revision"])
+
     def test_issue510_template_mapping(self):
         revision = "c0a3a50268a0bfcc6c945c77eb4f7da1b40b7a87"
         baseline = "66cd9536397642997ee4a6309043a731a3ccecd3"

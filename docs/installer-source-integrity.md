@@ -1,5 +1,17 @@
 # 固定來源安裝與回復 / Fixed-source installation and recovery
 
+## Issue #512 的原生掃描報告核對
+
+第 49 筆沿用 v0.50.0，固定來源為 `3602c538e28412a1fcb289d16c78d3e5395b39f0`，
+`catalog.yaml` 的 SHA-256 為 `9d4ff5c2c5bb8985a5d2694bb1c3b3052a1643b249b68cd3dc72ee129807d8a9`。
+相較第 48 筆，受管檔案僅更新 `scripts/review_execution.py`。正式掃描仍須人工啟動。
+
+使用含第 49 筆映射的安裝器，以 `update --all --source <固定來源目錄>` 更新。
+回復時指定第 48 筆來源，再升級時指定第 49 筆。每次核對安裝收據的來源提交、
+清冊摘要及實際檔案。回復後的舊執行器不能為要求新版原生掃描證據的控制器
+產生有效收據。請依[人工核對流程](exact-head-merge-gate-app.md#verify-a-manually-launched-native-diff-scan)
+使用相符的受信任版本重新核對，保留歷史收據。
+
 ## Issue #510 的安全證據範本
 
 第 48 筆沿用 v0.50.0。固定來源提交為 `c0a3a50268a0bfcc6c945c77eb4f7da1b40b7a87`，
