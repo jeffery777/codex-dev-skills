@@ -175,7 +175,16 @@ def matches_origin(remote, repository):
     return isinstance(remote, str) and any(remote.removesuffix(".git").lower() == prefix + repository.lower() for prefix in prefixes)
 
 
-def read_scan(directory, validator, reviewed_digest, target, state):
+def check_scan_files(directory, scan):
+    """Compare the final private bytes to the reviewed snapshot before saving."""
+    root = Path(directory)
+    need(root.resolve(strict=True) == root, "scan directory changed")
+    for name, key in (("scan-manifest.json", "manifest_digest"), ("findings.json", "findings_digest"),
+                      ("report.md", "report_digest")):
+        need(digest(read(root / name)) == scan[key], "native scan file changed: " + name)
+
+
+def read_scan(directory, validator, reviewed_digest, target, state, *, reviewed_report=None, confirmation=None):
     """Read a completed full-range scan, separately from the static CLI reviews."""
     need(directory and validator and reviewed_digest, "required execution missing: native scan")
     directory, validator = Path(directory), Path(validator)
@@ -199,6 +208,12 @@ def read_scan(directory, validator, reviewed_digest, target, state):
          and scan["producer"]["name"] == "codex-security-plugin" and scan["producer"]["version"]
          and scan["id"] and scan["completedAt"], "incomplete or unsupported scan")
     scope, source = scan["scope"], scan["target"]
+    # No runtimeStatus is present in the supported native format. Imported,
+    # synthetic and unrecognized statuses require separate provenance review.
+    extensions = scan.get("extensions", {})
+    need(isinstance(extensions, dict) and extensions.get("mock", False) is False
+         and isinstance(scope, dict) and "runtimeStatus" not in scope,
+         "synthetic or unsupported scan provenance")
     raw_findings = read(directory / "findings.json")
     findings = json.loads(raw_findings, object_pairs_hook=pairs)
     need([a["sha256"] for a in scan["artifacts"] if a["path"] == "findings.json"] == [digest(raw_findings)]
@@ -222,6 +237,13 @@ def read_scan(directory, validator, reviewed_digest, target, state):
          and re.fullmatch(r"codex-security-snapshot/v1:sha256:[a-f0-9]{64}", source["snapshotDigest"]),
          "scan target mismatch")
     need(scan["status"] == "completed", "incomplete scan")
+    report = directory / "report.md"
+    need(receipt.get("reportPath") == str(report), "wrong native report path")
+    raw_report = read(report)
+    need(raw_report.strip() and digest(raw_report) == reviewed_report, "wrong reviewed scan report")
+    need([a["sha256"] for a in scan["artifacts"] if a["path"] == "report.md"] in ([], [reviewed_report]),
+         "sealed report mismatch")
+    need(confirmation == reviewed_digest + ":" + reviewed_report, "native execution confirmation missing or stale")
     need(not scan.get("coverageRef"), "legacy scan coverage needs separate review")
     need(scope["includePaths"] == ["."] and scope["excludePaths"] == [] and scan["review"]["excludedPaths"] == []
          and not scan.get("warnings") and not scan.get("reviewState", {}).get("deferred"),
@@ -229,7 +251,8 @@ def read_scan(directory, validator, reviewed_digest, target, state):
     limits = scope.get("limitations", [])
     need(isinstance(limits, list) and all(isinstance(note, str) and note.strip() for note in limits),
          "invalid native limitations")
-    return {"contract": "native-diff-scan/v1", "manifest_digest": reviewed_digest,
+    return {"contract": "native-diff-scan/v2", "report_digest": reviewed_report,
+            "confirmed_execution": confirmation, "manifest_digest": reviewed_digest,
             "repository_binding": "remote" if "remote" in source else "origin-and-commits",
             "limitations_count": len(limits),
             "finding_ids": list(dict.fromkeys(ids)), "snapshot_digest": seal(source["snapshotDigest"]),
@@ -239,8 +262,8 @@ def read_scan(directory, validator, reviewed_digest, target, state):
 
 
 def validate_scan(scan, target, dispositions):
-    hashes = {"snapshot_digest", "manifest_digest", "scan_digest", "producer_digest", "findings_digest", "range_digest", "diff_digest"}
-    exact(scan, hashes | {"contract", "status", "finding_ids", "confirmed_coverage",
+    hashes = {"report_digest", "snapshot_digest", "manifest_digest", "scan_digest", "producer_digest", "findings_digest", "range_digest", "diff_digest"}
+    exact(scan, hashes | {"confirmed_execution", "contract", "status", "finding_ids", "confirmed_coverage",
                           "repository_binding", "limitations_count"}, "native scan")
     need(scan["repository_binding"] in ("remote", "origin-and-commits")
          and type(scan["limitations_count"]) is int and scan["limitations_count"] >= 0, "native scan metadata")
@@ -249,8 +272,10 @@ def validate_scan(scan, target, dispositions):
     need(isinstance(ids, list) and all(isinstance(i, str) and re.fullmatch(r"scan\.[a-f0-9]{64}", i)
          for i in ids) and len(ids) == len(set(ids)), "scan finding identity")
     require_failed_dispositions([{"finding_id": key, "severity": None} for key in ids], dispositions)
-    need(scan["contract"] == "native-diff-scan/v1" and scan["status"] == "completed" and
+    need(scan["contract"] == "native-diff-scan/v2" and scan["status"] == "completed" and
          all(isinstance(scan[k], str) and DIGEST.fullmatch(scan[k]) for k in hashes), "native scan result")
+    need(scan["confirmed_execution"] == scan["manifest_digest"] + ":" + scan["report_digest"],
+         "native execution confirmation mismatch")
     need(scan["range_digest"] == target["range_identity_digest"] and scan["diff_digest"] == target["diff_digest"],
          "native scan range mismatch")
 
@@ -668,6 +693,8 @@ def main(argv=None):
     parser.add_argument("--scan-dir", help="private completed scan directory outside the reviewed worktree")
     parser.add_argument("--scan-validator", help="absolute trusted installed plugin validate_scan_contract.py")
     parser.add_argument("--reviewed-scan", help="SHA-256 of the native manifest for merge-base..head")
+    parser.add_argument("--reviewed-report", help="independently reviewed SHA-256 of report.md from that same execution")
+    parser.add_argument("--confirmed-execution", help="MANIFEST_SHA256:REPORT_SHA256 after independently verifying an authorized real scan and its outputs")
     parser.add_argument("--confirmed-coverage", help="same manifest SHA-256 after checking native completion, scope and outstanding work outside the manifest")
     parser.add_argument("--reviewed-limitations", action="append", default=[],
                         help="report or scan manifest SHA-256 after reading each limitation and verifying full required coverage")
@@ -708,11 +735,14 @@ def main(argv=None):
                         need(not any(Path(p).resolve().is_relative_to(repo) for p in (args.scan_dir, args.scan_validator)),
                              "scan and validator must be outside the reviewed worktree")
                     bundle["native_scan"] = read_scan(args.scan_dir, args.scan_validator, args.reviewed_scan,
-                                                       bundle["executions"][0]["target"], root)
+                                                       bundle["executions"][0]["target"], root,
+                                                       reviewed_report=args.reviewed_report,
+                                                       confirmation=args.confirmed_execution)
                     need(args.confirmed_coverage == args.reviewed_scan, "native coverage confirmation missing")
                     bundle["native_scan"]["confirmed_coverage"] = args.confirmed_coverage
                 else:
-                    need(not (args.scan_dir or args.scan_validator or args.reviewed_scan or args.confirmed_coverage), "unexpected native scan")
+                    need(not (args.scan_dir or args.scan_validator or args.reviewed_scan or args.confirmed_coverage
+                              or args.reviewed_report is not None or args.confirmed_execution is not None), "unexpected native scan")
                 bundle["dispositions_digest"] = seal(receipt["dispositions"])
                 bundle["reviewed_limitations"] = sorted(set(args.reviewed_limitations))
                 need(receipt.get("merge_authorized") is False and receipt.get("receipt_authority") == "advisory_review_evidence",
@@ -735,6 +765,8 @@ def main(argv=None):
                                   "report", row["report_digest"], file=sys.stderr)
                     raise EvidenceError("review coverage unresolved")
                 validate_bundle(bundle, result)
+                if "native_scan" in bundle:
+                    check_scan_files(args.scan_dir, bundle["native_scan"])
             save(Path(args.output), result)
         print("EXECUTED " + result["status"] if args.action != "adopt" else "ADOPTED current verified executions")
         return 0
