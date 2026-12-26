@@ -853,9 +853,10 @@ exec "''' + real + '''" "$@"
                 inventory.check_payload(receipt["artifacts"], self.roots)
 
     def test_issue510_template_mapping(self):
-        revision = "df957ffbb66156868bb9bc06c39851644f5f3ac0"
+        revision = "c0a3a50268a0bfcc6c945c77eb4f7da1b40b7a87"
+        baseline = "66cd9536397642997ee4a6309043a731a3ccecd3"
         prior = json.loads(subprocess.check_output(
-            ["git", "-C", str(ROOT), "show", f"{revision}:installer/source-catalogs.json"]))
+            ["git", "-C", str(ROOT), "show", f"{baseline}:installer/source-catalogs.json"]))
         self.assertEqual(47, len(prior["catalogs"]))
         self.assertEqual(prior["catalogs"], REGISTRY["catalogs"][:47])
         old, new = REGISTRY["catalogs"][46:48]

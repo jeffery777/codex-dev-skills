@@ -91581,8 +91581,8 @@
       }
     },
     {
-      "catalog_sha256": "9a520283b04ddbcb3a0ce1d96d496b8303a9f547fb34a6e2bdd45117bf208e33",
-      "reviewed_revision": "df957ffbb66156868bb9bc06c39851644f5f3ac0",
+      "catalog_sha256": "000fb734218e535629b882ffe4e163ca5be4ff6b269ca5d9c560ed46d1c4477b",
+      "reviewed_revision": "c0a3a50268a0bfcc6c945c77eb4f7da1b40b7a87",
       "version": "0.50.0",
       "core": {
         "repository": "jeffery777/engineering-workflow-core",
@@ -92635,7 +92635,7 @@
               "type": "file",
               "files": {
                 "": {
-                  "sha256": "224b5b15dde0312e8bb6e0a569066719ac9071f8bd06a7f3c412d7d5aa76c3d5",
+                  "sha256": "df014c45634b9128979e523a0b240a30d790efca26aa73100b18a09ad4c78c3b",
                   "executable": false
                 }
               }
