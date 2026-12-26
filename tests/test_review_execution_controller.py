@@ -213,6 +213,16 @@ class FormalControllerExecutionTests(unittest.TestCase):
         self.assertEqual(0, rc, errors)
         self.assertEqual(["success"], self.trace)
 
+    def test_no_scan_rejects_report_inputs(self):
+        for flag in ("--reviewed-report", "--confirmed-execution"):
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err):
+                rc = execution.main(["adopt", "--receipt", str(self.receipt_path), "--task", "merge",
+                                     "--requirements", str(self.fixture.root / "requirements.json"),
+                                     flag, "unexpected", "--output", str(self.fixture.root / "unused")])
+            self.assertEqual(rc, 1)
+            self.assertIn("unexpected native scan", err.getvalue())
+
     def test_native_scan_must_be_verified_before_adoption(self):
         directory = self.fixture.root / "scan"
         directory.mkdir()
@@ -221,7 +231,7 @@ class FormalControllerExecutionTests(unittest.TestCase):
 from pathlib import Path
 root = Path(sys.argv[2])
 print(json.dumps(dict(status="valid", manifestPath=str(root/"scan-manifest.json"),
-                      findingsPath=str(root/"findings.json"))))
+                      findingsPath=str(root/"findings.json"), reportPath=str(root/"report.md"))))
 """)
         requirements = self.fixture.root / "requirements.json"
         inputs = json.loads(requirements.read_bytes())
@@ -240,22 +250,45 @@ print(json.dumps(dict(status="valid", manifestPath=str(root/"scan-manifest.json"
                 "--requirements", str(requirements), "--output", str(output),
                 "--reviewed-limitations", self.row["report_digest"]]
 
+        report = directory / "report.md"
+        reviewed = execution.digest(b"private report")
+        validator_source = validator.read_text()
+
         def run(case, value, result, expected):
+            validator.write_text(validator_source.replace('root/"report.md"', 'root/"wrong.md"')
+                                 if case == "wrong-path" else validator_source)
+            report_hash = execution.digest(b" ") if case == "blank" else reviewed
+            if case != "no-file":
+                report.write_bytes({"mixed": b"another report", "blank": b" "}.get(case, b"private report"))
             content = json.dumps(result).encode()
             (directory / "findings.json").write_bytes(content)
             value = dict(value, artifacts=[dict(path="findings.json", sha256=execution.digest(content))])
+            if case in ("sealed-mismatch", "sealed"):
+                value["artifacts"].append(dict(path="report.md", sha256=reviewed if case == "sealed" else "0"*64))
             manifest.write_text(json.dumps(dict(schemaVersion="1.0", documentType="codex-security.scan-manifest", scan=value)))
             extra = ["--scan-dir", str(directory), "--scan-validator", str(validator),
                      "--reviewed-scan", execution.digest(manifest.read_bytes())]
+            confirmation = extra[-1] + ":" + report_hash
             if case == "extra-note" or ("limitations" in value["scope"] and case != "unread"):
                 extra.extend(["--reviewed-limitations", extra[-1]])
             if case != "unconfirmed":
                 extra.extend(["--confirmed-coverage", extra[-1]])
+            if case != "no-digest":
+                extra.extend(["--reviewed-report", report_hash])
+            if case != "no-confirmation":
+                extra.extend(["--confirmed-execution", confirmation if case != "stale" else confirmation[:-2] + "xx"])
             if case == "missing":
                 extra = []
             if case == "old":
                 extra[5] = "a"*64
-            with contextlib.redirect_stderr(io.StringIO()) as err, contextlib.redirect_stdout(io.StringIO()):
+            original_validate = execution.validate_bundle
+
+            def validate(bundle, receipt):
+                original_validate(bundle, receipt)
+                if case == "late-change":
+                    report.write_bytes(b"changed after review")
+
+            with mock.patch.object(execution, "validate_bundle", validate), contextlib.redirect_stderr(io.StringIO()) as err, contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(expected, execution.main(args + extra), (case, err.getvalue()))
             self.assertEqual(output.exists(), expected == 0, case)
             if case in ("partial", "deferred", "excluded", "warning"):
@@ -271,6 +304,29 @@ print(json.dumps(dict(status="valid", manifestPath=str(root/"scan-manifest.json"
             if case == "old":
                 self.assertIn("wrong reviewed scan manifest", err.getvalue())
 
+            if case in ("no-confirmation", "stale"):
+                self.assertIn("native execution confirmation missing or stale", err.getvalue())
+            if case in ("no-digest", "mixed", "blank"):
+                self.assertIn("wrong reviewed scan report", err.getvalue())
+            if case == "sealed-mismatch":
+                self.assertIn("sealed report mismatch", err.getvalue())
+            if case == "late-change":
+                self.assertIn("native scan file changed", err.getvalue())
+            if case == "wrong-path":
+                self.assertIn("wrong native report path", err.getvalue())
+            if case == "synthetic":
+                self.assertIn("synthetic or unsupported scan provenance", err.getvalue())
+
+        for case in ("no-file", "wrong-path", "late-change", "no-digest", "no-confirmation", "stale", "mixed", "blank", "sealed-mismatch"):
+            run(case, scan, findings, 1)
+        run("sealed", scan, findings, 0)
+        output.rename(self.fixture.root / "sealed-result")
+        for changes in (dict(extensions={"mock": True}), dict(extensions={"mock": 0}),
+                        dict(extensions=None), dict(scope=dict(scan["scope"], runtimeStatus="mock")),
+                        dict(extensions={"mock": False}, scope=dict(scan["scope"], runtimeStatus="mock")),
+                        dict(scope=dict(scan["scope"], runtimeStatus="unknown"))):
+            run("synthetic", dict(scan, **changes), dict(findings, findings=[{"id": "fictional"}]), 1)
+        self.assertFalse(list(self.fixture.state.glob("scan-*.json")))
         run("missing", scan, findings, 1)
         run("unconfirmed", scan, findings, 1)
         run("old", scan, findings, 1)
@@ -301,9 +357,24 @@ print(json.dumps(dict(status="valid", manifestPath=str(root/"scan-manifest.json"
         run("local", local, findings, 0)
         bound = json.loads(output.read_bytes())["review_execution"]["native_scan"]
         self.assertEqual((bound["repository_binding"], bound["limitations_count"]), ("origin-and-commits", 1))
+        self.assertEqual(bound["report_digest"], reviewed)
+        self.assertNotIn("private report", output.read_text())
+        for change in (dict(contract="native-diff-scan/v1"), dict(report_digest="0"*64),
+                       dict(confirmed_execution=None)):
+            with self.assertRaises(execution.EvidenceError):
+                execution.validate_scan(dict(bound, **change), self.target, [])
+        for name in ("scan-manifest.json", "report.md", "findings.json"):
+            path = directory / name
+            original_bytes = path.read_bytes()
+            path.write_bytes(original_bytes + b" ")
+            with self.assertRaisesRegex(execution.EvidenceError, "native scan file changed"):
+                execution.check_scan_files(directory, bound)
+            path.write_bytes(original_bytes)
         output.rename(self.fixture.root / "local-result")
         flagged = dict(findings, findings=[{"id": "open"}])
         original = self.receipt_path.read_bytes()
+        run("mixed", local, flagged, 1)
+        self.assertEqual(len(list(self.fixture.state.glob("scan-*.json"))), 1)
         run("unread", local, flagged, 1)
         self.assertEqual(len(list(self.fixture.state.glob("scan-*.json"))), 1)
         partial = json.loads(original)

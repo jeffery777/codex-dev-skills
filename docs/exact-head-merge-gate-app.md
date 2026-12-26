@@ -166,6 +166,42 @@ must point to the complete follow-up for deferrals. The validator checks
 presence and CLI severity. Reviewers verify follow-up details and assess
 native findings in their original recorded order.
 
+### Verify a manually launched native diff scan
+
+Keep the original private directory stable and outside the checkout. Before
+adoption, independently check the authorized operator, actual tool and model,
+execution record, scan ID, candidate and scope. Stop if evidence is missing,
+conflicts or indicates simulation. A completion event, access indicator or
+successful format check alone cannot establish that a real scan ran.
+
+1. At the trusted handoff, read the original manifest, findings and Markdown
+   together. Compare the report with the structured results and limitations.
+   Keep the manifest and report SHA-256 values separately from the working
+   copy. The manifest must seal the findings. A report may be unsealed.
+   Never confirm a pair by simply hashing whichever files are now present.
+2. Supply the trusted validator and directory with `--scan-validator` and
+   `--scan-dir`. Pass the independently verified lowercase hashes as
+   `--reviewed-scan M --reviewed-report R --confirmed-execution M:R`.
+   Replace M and R with the manifest and report hashes respectively. Confirm
+   scope separately with `--confirmed-coverage M` after the checks below.
+   Omit all scan arguments when no scan is required.
+3. The supported manifest omits `scope.runtimeStatus`. Any supplied status
+   (including mock or imported) stops adoption. If present, `extensions.mock`
+   must be boolean false. Absence of either flag proves nothing. The original
+   validator must identify all three files. Keep each within the 2 MiB read
+   limit. If verification fails before registration, retain the original
+   findings for manual reconciliation. After native result and source checks,
+   findings remain tracked even if report confirmation subsequently fails.
+
+The outer receipt stays v3. Its required native section now uses
+`native-diff-scan/v2`. The OWNER confirms the digest pair. This cannot
+detect joint rollback of files and trusted records or temporary changes
+between reads. Preserve old nested v1 evidence with its original validator
+for historical use only. Once the default branch switches controllers,
+repeat adoption with the new trusted executor for pending PRs requiring a
+scan. Never relabel an old receipt. The transition PR uses the incumbent
+controller plus manual verification of the same evidence.
+
 For a native Git diff, adoption checks the checkout origin, head and
 merge base against the task. The scan must match both commit IDs. A
 supplied remote must match. If absent, the receipt records
