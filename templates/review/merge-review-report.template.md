@@ -33,6 +33,7 @@
 ## Deterministic Verification Evidence
 
 - Repository-provided commands/results:
+- Security Diff Scan scope/source revision/result when required:
 
 ### Security evidence
 

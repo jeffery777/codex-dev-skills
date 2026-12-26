@@ -12,7 +12,7 @@ platforms:
 
 groups:
   shared-review-gates:
-    description: Shared review gates with candidate-specific security evidence prompts, bounded workflow transitions, current trusted-policy checks and safe identity mismatch diagnostics, lightweight requirements traceability, closure triage, safety policies, delegation trade-offs, and task briefs for conflicting constraints.
+    description: Shared review gates with candidate-specific security evidence prompts and compatible scan reporting fields, bounded workflow transitions, current trusted-policy checks and safe identity mismatch diagnostics, lightweight requirements traceability, closure triage, safety policies, delegation trade-offs, and task briefs for conflicting constraints.
     runtime: shared
     depends_on: []
     skills:

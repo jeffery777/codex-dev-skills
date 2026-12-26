@@ -118,6 +118,9 @@ class ExactHeadMergeReviewContractDocsTests(unittest.TestCase):
 
     def test_report_template_separates_content_and_provider_evidence(self) -> None:
         template = read("templates/review/merge-review-report.template.md")
+        self.assertEqual(template.splitlines().count(
+            "- Security Diff Scan scope/source revision/result when required:"
+        ), 1)
         for field in (
             "Content Review",
             "Platform Enforcement",
@@ -154,6 +157,7 @@ class ExactHeadMergeReviewContractDocsTests(unittest.TestCase):
                 "complete diff digest", "uncommitted content", "snapshot for a full scan",
                 "later success alone cannot close", "candidate, check, delivery action",
                 "Never use adoption as a read-only preview",
+                "An official scan cannot replace a required independent reviewer or vice versa.",
             ),
         }
         for name, prompts in checks.items():
