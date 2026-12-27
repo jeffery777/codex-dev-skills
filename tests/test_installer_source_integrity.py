@@ -852,6 +852,43 @@ exec "''' + real + '''" "$@"
                 self.assertEqual(entry["catalog_sha256"], receipt["source"]["catalog_sha256"])
                 inventory.check_payload(receipt["artifacts"], self.roots)
 
+    def test_issue518_source_guard_mapping(self):
+        revision = "07ad547aa6c1074495abdbc08172f48ef7bb2ff0"
+        prior = json.loads(subprocess.check_output(
+            ["git", "-C", str(ROOT), "show", f"{revision}:installer/source-catalogs.json"]))
+        self.assertEqual(49, len(prior["catalogs"]))
+        self.assertEqual(prior["catalogs"], REGISTRY["catalogs"][:49])
+        old, new = REGISTRY["catalogs"][48:50]
+        section = (ROOT / "docs/installer-source-integrity.md").read_text().split("## Issue #518 ", 1)[1].split("\n## ", 1)[0]
+        self.assertIn(revision, section)
+        self.assertIn(new["catalog_sha256"], section)
+        self.assertEqual(revision, new["reviewed_revision"])
+        source = self.fixed_source(revision)
+        self.assertEqual(new, inventory.load_source(source, REGISTRY["catalogs"])[0])
+        expected = json.loads(json.dumps(old))
+        expected.update(reviewed_revision=revision, catalog_sha256=hashlib.sha256(
+            (source / "catalog.yaml").read_bytes()).hexdigest())
+        skill = "skills/loop-engineering"
+        script = f"{skill}/scripts/loop_core.py"
+        entry, = (a["files"]["scripts/loop_core.py"] for g in expected["groups"].values()
+                  for a in g["artifacts"] if a["source"] == skill)
+        digest = hashlib.sha256((source / script).read_bytes()).hexdigest()
+        self.assertNotEqual(entry["sha256"], digest)
+        entry["sha256"] = digest
+        self.assertEqual(expected, new)
+        (source / script).write_bytes(subprocess.check_output(
+            ["git", "-C", str(ROOT), "show", f"{old['reviewed_revision']}:{script}"]))
+        with self.assertRaisesRegex(ValueError, "source payload differs from reviewed catalog"):
+            inventory.load_source(source, REGISTRY["catalogs"])
+
+    def test_issue518_same_version_roundtrip(self):
+        self.assert_release_roundtrip(*REGISTRY["catalogs"][48:50], "0.50.0")
+
+    def test_issue518_receipt_failure_restores_tree(self):
+        old, new = REGISTRY["catalogs"][48:50]
+        self.assert_receipt_fault_restores_tree(
+            old["version"], old["reviewed_revision"], target_revision=new["reviewed_revision"])
+
     def test_issue512_report_binding_mapping(self):
         revision = "3602c538e28412a1fcb289d16c78d3e5395b39f0"
         prior = json.loads(subprocess.check_output(

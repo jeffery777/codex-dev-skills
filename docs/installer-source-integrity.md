@@ -1,5 +1,16 @@
 # 固定來源安裝與回復 / Fixed-source installation and recovery
 
+## Issue #518 的共用核心來源核對
+
+第 50 筆沿用 v0.50.0，固定來源為 `07ad547aa6c1074495abdbc08172f48ef7bb2ff0`，
+`catalog.yaml` 的 SHA-256 為 `eaeaf205e94e0e53a619d022e459ea4c4a2d3561b982f448e11d1a33460cb8d4`。
+相較第 49 筆，受管檔案僅更新 `skills/loop-engineering/scripts/loop_core.py`。
+
+使用含第 50 筆映射的安裝器，以 `update --all --source <固定來源目錄>` 更新。
+回復時指定第 49 筆來源，再升級時指定第 50 筆。每次核對收據的來源提交、
+清冊摘要及實際檔案。回復後舊核心缺少此次防護。執行前仍須獨立核對來源，
+不得以填入 `source_conflict: false` 取代核對。來源不明或衝突時停止相依操作。
+
 ## Issue #512 的原生掃描報告核對
 
 第 49 筆沿用 v0.50.0，固定來源為 `3602c538e28412a1fcb289d16c78d3e5395b39f0`，
