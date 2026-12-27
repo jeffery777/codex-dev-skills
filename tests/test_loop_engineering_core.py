@@ -90,6 +90,19 @@ class WorkflowDecisionTests(unittest.TestCase):
                 self.assertEqual("blocked-by-human-gate", result["next_decision"])
                 self.assertEqual(["source-consistency-unknown"], result["violations"])
 
+    def test_missing_source_precedes_pending_gate_and_running_notice(self):
+        data = base_input()
+        del data["state"]["source_conflict"]
+        data["state"].update(human_gate="pending", goal_status="blocked",
+                             security_scan={"status": "running"})
+        result = core.evaluate_workflow_case(
+            {"id": "pending", "input": data},
+            trusted_authority={"protected_history_sha256": "none"},
+        )
+        self.assertEqual("blocked-by-human-gate", result["next_decision"])
+        self.assertEqual(["source-consistency-unknown"], result["violations"])
+        self.assertEqual([], result["notices"])
+
     def test_missing_source_preserves_prior_refusals(self):
         data = base_input()
         del data["state"]["source_conflict"]

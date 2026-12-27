@@ -8,7 +8,7 @@
 
 `decide` 的呼叫端須在核對後明填 `input.state.source_conflict`。只有布林值 `false` 能通過這項檢查，仍須符合其他條件。布林值 `true` 表示有衝突。缺欄、空值、字串或數字等非布林值都不能續行。未授權的外部寫入與不明確的目標優先攔截。其餘案件若來源狀態不明，一般判定回報 `source-consistency-unknown`，結案判定則在 `completion-evidence-missing` 中保留 `source-consistent` 與其他缺件。來源檢查通過後，若 `task_status`、`review` 或 `human_gate` 誤填陣列或物件，CLI 回傳 `rejected`，不提供續行判定。
 
-當 `human_gate: pending` 時，掃描仍在執行也必須先停在人工關卡。保留 `security-scan-remains-running` 提示，不終止或重送掃描。解除關卡後重新核對當前狀態與授權，再判定能否續行。
+通過前置檢查後，若 `human_gate: pending`，即使掃描仍在執行也必須停在人工關卡，此時會附上 `security-scan-remains-running`。來源不明等前置檢查若先擋下操作，可能沒有這則提示。掃描狀態以原生紀錄為準，不終止或重送掃描。解除關卡後重新核對來源、當前狀態與授權，再判定能否續行。
 
 請讀取判定欄位，退出碼零也可能表示停止。CLI 無法辨識與實況不符的 `false`。
 
