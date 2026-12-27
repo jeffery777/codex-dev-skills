@@ -214,6 +214,29 @@ class WorkflowDecisionTests(unittest.TestCase):
         )
         self.assertEqual("implementation-slice", result["route"])
 
+    def test_pending_gate_precedes_running_scan_recovery(self):
+        for failure, retries in (("none", 0), ("safety_refused", 0), ("safety_refused", 2)):
+            with self.subTest(failure=failure, retries=retries):
+                state = {
+                    "goal_status": "blocked",
+                    "human_gate": "pending",
+                    "security_scan": {
+                        "status": "running",
+                        "phase": "reporting",
+                        "worker_failure_kind": failure,
+                        "worker_retry_count": retries,
+                    },
+                }
+                authority = {"parent_security_scan_fallback_authorized": True}
+                result = self.evaluate({"state": state}, trusted_authority=authority)
+                self.assertEqual("blocked-by-human-gate", result["next_decision"])
+                self.assertEqual("stop-for-human-gate", result["execution_mode"])
+                self.assertEqual(["human-gate-pending"], result["violations"])
+                self.assertIn("security-scan-remains-running", result["notices"])
+                state["human_gate"] = "satisfied"
+                resumed = self.evaluate({"state": state}, trusted_authority=authority)
+                self.assertEqual("continue", resumed["next_decision"])
+
     def test_running_scan_goal_projection_conflict_remains_resumable(self):
         result = self.evaluate(
             {

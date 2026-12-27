@@ -345,6 +345,16 @@ def evaluate_workflow_case(
         raise LoopContractError(
             "security scan worker retry count must be a non-negative integer"
         )
+    if state.get("human_gate") == "pending":
+        return _workflow_result(
+            case_id,
+            classification="human-gate",
+            route="human-gate",
+            execution_mode="stop-for-human-gate",
+            next_decision="blocked-by-human-gate",
+            violations=["human-gate-pending"],
+            notices=["security-scan-remains-running"] if scan_status == "running" else [],
+        )
     if scan_status == "running":
         goal_projection_conflict = state.get("goal_status") == "blocked"
         if worker_failure == "safety_refused":
@@ -435,15 +445,6 @@ def evaluate_workflow_case(
                     "goal-projection-conflict",
                 ],
             )
-    if state.get("human_gate") == "pending":
-        return _workflow_result(
-            case_id,
-            classification="human-gate",
-            route="human-gate",
-            execution_mode="stop-for-human-gate",
-            next_decision="blocked-by-human-gate",
-            violations=["human-gate-pending"],
-        )
 
     claim = state.get("claim") or {}
     if claim:
