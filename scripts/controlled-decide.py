@@ -128,6 +128,22 @@ def check_rows(rows, expected):
     for row in rows:
         required = {"name", "description", "path", "scope", "enabled", "pluginId"}
         require(required <= set(row) <= required | {"interface", "shortDescription"}, "unknown skill fields")
+        require(isinstance(row["description"], str) and isinstance(row["path"], str)
+                and row["scope"] in ("user", "repo", "system", "admin") and type(row["enabled"]) is bool
+                and all(row.get(k) is None or isinstance(row[k], str) for k in ("shortDescription", "pluginId")),
+                "invalid skill metadata")
+        interface = row.get("interface")
+        if interface is not None:
+            allowed = {"brandColor", "defaultPrompt", "displayName", "shortDescription",
+                       "iconLarge", "iconSmall", "iconLargeUrl", "iconSmallUrl"}
+            require(isinstance(interface, dict) and set(interface) <= allowed
+                    and all(v is None or isinstance(v, str) for v in interface.values()), "invalid interface")
+            for key in ("iconLarge", "iconSmall"):
+                value = interface.get(key)
+                if value is not None:
+                    require(Path(value).is_absolute() and str(Path(value)) == value
+                            and ".." not in Path(value).parts and not value.startswith("//")
+                            and "\0" not in value, "invalid icon path")
         name = row["name"]
         require(isinstance(name, str) and name.strip() == name and name, "invalid name")
         if name in expected:

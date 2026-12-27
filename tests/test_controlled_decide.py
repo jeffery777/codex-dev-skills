@@ -160,6 +160,12 @@ class Controlled(unittest.TestCase):
         with self.assertRaises(ValueError):
             guard.controlled(self.args)
         call.assert_not_called()
+        for bad in (dict(shortDescription=7), dict(shortDescription=[]), dict(interface=False),
+                    dict(interface={"displayName": []})):
+            discovery.return_value = [{**rows[0], **bad}, *rows[1:]]
+            with self.assertRaises(ValueError):
+                guard.controlled(self.args)
+            call.assert_not_called()
         discovery.return_value = rows
         denial = dict(status="decided", decision=dict(case_id="case", route="human-gate",
                       classification="human-gate", execution_mode="stop-for-human-gate",
@@ -344,3 +350,41 @@ if mode == "trailing":
                 else:
                     launch.assert_called_once()
                     self.assertEqual(launch.call_args.args[0].case, self.args.case)
+
+    def test_optional_skill_metadata(self):
+        expected = {"one": ("/one", "ok")}
+        row = dict(name="one", description="ok", enabled=True, scope="user", pluginId=None, path="/one")
+        for fields in ({}, dict(shortDescription=None, interface=None),
+                       dict(shortDescription="brief", interface=dict(displayName="One", iconSmall="/icon",
+                                                                    defaultPrompt=None))):
+            guard.check_rows([{**row, **fields}], expected)
+        for fields in (dict(shortDescription=7), dict(shortDescription=[]), dict(interface=False),
+                       dict(interface=[]), dict(interface={"brandColor": 7}), dict(interface={"errors": []}),
+                       dict(interface={"iconSmall": "relative"}), dict(interface={"iconLarge": "/a/../b"})):
+            with self.subTest(fields=fields), self.assertRaises(ValueError):
+                guard.check_rows([{**row, **fields}], expected)
+
+    def test_duplicate_options_before_preflight(self):
+        import contextlib
+        import io
+        argv = ["controlled-decide", str(self.args.case), "--workspace", str(self.work),
+                "--codex", self.args.codex, "--revision", self.args.revision,
+                "--protected-history-sha256", "none"]
+        for extra in ([], ["--workspace", str(self.work)], ["--codex=/other"],
+                      ["--revision", "b"*40], ["--protected-history-sha256=" + "c"*64]):
+            with patch.object(sys, "argv", argv + extra), patch.object(guard, "controlled") as launch:
+                launch.return_value = {"status": "decided"}
+                with contextlib.redirect_stdout(io.StringIO()):
+                    self.assertEqual(guard.main(), int(bool(extra)))
+                self.assertEqual(launch.call_count, int(not extra))
+
+    def test_duplicate_result_with_matching_id(self):
+        server = """
+import json, sys
+key = json.dumps(json.loads(input())["id"])
+print('{"id":' + key + ',"result":{}' + sys.argv[1] + '}')
+"""
+        command = [sys.executable, "-IB", "-c", server]
+        self.assertEqual(guard.exchange(command + [""], [{"id": 1}]), [{}])
+        with self.assertRaisesRegex(ValueError, "duplicate JSON key: result"):
+            guard.exchange(command + [',"result":{}'], [{"id": 1}])
