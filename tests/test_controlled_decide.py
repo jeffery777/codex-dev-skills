@@ -168,7 +168,7 @@ class Controlled(unittest.TestCase):
         with self.assertRaises(ValueError):
             guard.controlled(self.args)
         call.assert_not_called()
-        for bad in (dict(shortDescription=7), dict(shortDescription=[]), dict(interface=False),
+        for bad in (dict(enabled=False), dict(scope="repo"), dict(shortDescription=7), dict(shortDescription=[]), dict(interface=False),
                     dict(interface={"displayName": []})):
             discovery.return_value = [{**rows[0], **bad}, *rows[1:]]
             with self.assertRaises(ValueError):
@@ -300,10 +300,10 @@ sys.stdin.read()
     def test_live_protocol_fixture(self):
         server = r"""
 import json, sys
-workspace, mode = sys.argv[1:]
+home, workspace, mode = sys.argv[1:]
 first = json.loads(input())
 assert first["method"] == "initialize"
-hello = dict(platformFamily="unix", platformOs="macos", codexHome=workspace+"/.codex",
+hello = dict(platformFamily="unix", platformOs="macos", codexHome=home+"/.codex",
              userAgent="delivery/0.179.0 (macOS)")
 print(json.dumps(dict(id=first["id"], result=hello)), flush=True)
 assert json.loads(input()) == {"method":"initialized"}
@@ -312,6 +312,10 @@ assert query["method"] == "skills/list" and query["params"] == {"cwds":[workspac
 assert isinstance(query["id"], str) and query["id"] != first["id"]
 row = dict(name="one", scope="user", pluginId=None, description="ok", path="/one", enabled=True)
 reply = dict(id=query["id"], result=dict(data=[dict(cwd=workspace, skills=[row], errors=[])]))
+if mode == "wrong-cwd":
+    reply["result"]["data"][0]["cwd"] = home
+if mode == "workspace-error":
+    reply["result"]["data"][0]["errors"] = [{"path": "/one", "message": "incomplete"}]
 if mode == "mixed":
     reply["method"] = "unexpected"
 if mode == "number":
@@ -326,21 +330,24 @@ if mode == "trailing":
 
         def transport(command, requests=None):
             if requests:
-                return exchange([sys.executable, "-IB", "-c", server, str(self.home), mode], requests)
+                return exchange([sys.executable, "-IB", "-c", server, str(self.home), str(self.work), mode], requests)
             return b"codex-cli 0.179.0" if "--version" in command else b'{"installed":[]}'
 
         with patch.object(guard, "exchange", side_effect=transport):
             mode = "ok"
-            rows = guard.discover("/tool", str(self.home), self.home)
+            rows = guard.discover("/tool", str(self.work), self.home)
             guard.check_rows(rows, {"one": ("/one", "ok")})
+            for mode in ("wrong-cwd", "workspace-error"):
+                with self.subTest(mode=mode), self.assertRaisesRegex(ValueError, "incomplete discovery"):
+                    guard.discover("/tool", str(self.work), self.home)
             for mode in ("mixed", "number", "trailing"):
                 with self.assertRaises(ValueError):
-                    guard.discover("/tool", str(self.home), self.home)
+                    guard.discover("/tool", str(self.work), self.home)
         for number in (b"NaN", b"Infinity", b"-Infinity", b"1e999"):
             raw = b'{"installed":[],"available":[{"name":"other","x":' + number + b'}]}'
             with patch.object(guard, "exchange", side_effect=[b"codex-cli 0.179.0", raw]):
                 with self.assertRaises(ValueError):
-                    guard.discover("/tool", str(self.home), self.home)
+                    guard.discover("/tool", str(self.work), self.home)
 
     def test_ambiguous_case_path(self):
         import contextlib
