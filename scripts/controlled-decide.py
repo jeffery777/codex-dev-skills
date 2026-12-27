@@ -123,11 +123,17 @@ def discover(codex, workspace, home):
     return row["skills"]
 
 
+def absolute_path(value):
+    path = Path(value)
+    return (path.is_absolute() and str(path) == value and ".." not in path.parts
+            and not value.startswith("//") and "\0" not in value)
+
+
 def check_rows(rows, expected):
     seen = set()
     for row in rows:
-        required = {"name", "description", "path", "scope", "enabled", "pluginId"}
-        require(required <= set(row) <= required | {"interface", "shortDescription"}, "unknown skill fields")
+        required = {"name", "description", "path", "scope", "enabled"}
+        require(required <= set(row) <= required | {"interface", "shortDescription", "pluginId"}, "unknown skill fields")
         require(isinstance(row["description"], str) and isinstance(row["path"], str)
                 and row["scope"] in ("user", "repo", "system", "admin") and type(row["enabled"]) is bool
                 and all(row.get(k) is None or isinstance(row[k], str) for k in ("shortDescription", "pluginId")),
@@ -141,14 +147,12 @@ def check_rows(rows, expected):
             for key in ("iconLarge", "iconSmall"):
                 value = interface.get(key)
                 if value is not None:
-                    require(Path(value).is_absolute() and str(Path(value)) == value
-                            and ".." not in Path(value).parts and not value.startswith("//")
-                            and "\0" not in value, "invalid icon path")
+                    require(absolute_path(value), "invalid icon path")
         name = row["name"]
         require(isinstance(name, str) and name.strip() == name and name, "invalid name")
         if name in expected:
             require(name not in seen and row["enabled"] is True
-                    and row["scope"] == "user" and row["pluginId"] is None
+                    and row["scope"] == "user" and "pluginId" in row and row["pluginId"] is None
                     and (row["path"], row["description"]) == expected[name], "ambiguous skill")
             seen.add(name)
     require(seen == set(expected), "missing skill")
@@ -198,7 +202,7 @@ def controlled(args):
             and os.environ.get("CODEX_HOME", str(home / ".codex")) == str(home / ".codex")
             and not any(k in os.environ for k in ("CODEX_DEV_SKILLS_TARGET", "CODEX_TEMPLATES_DIR",
                         "CODEX_CUSTOM_AGENTS_DIR", "CODEX_SKILLS_DIR", "XDG_STATE_HOME")), "roots")
-    require(Path(args.codex).is_absolute() and ".." not in Path(args.codex).parts
+    require(absolute_path(args.codex)
             and args.case.is_absolute() and ".." not in args.case.parts
             and re.fullmatch(r"none|[0-9a-f]{64}", args.history), "arguments")
     require(re.fullmatch(r"[0-9a-f]{40}", args.revision), "revision")
@@ -252,7 +256,7 @@ def main():
         for name in ("workspace", "codex", "revision", "history"):
             value, = getattr(args, name)
             setattr(args, name, value)
-        require(str(Path(args.case)) == args.case and not args.case.startswith("//"), "case path")
+        require(absolute_path(args.case), "case path")
         args.case = Path(args.case)
         require(inventory is not None, "dependencies")
         result = controlled(args)

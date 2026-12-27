@@ -114,7 +114,9 @@ class Controlled(unittest.TestCase):
         expected = {"one": ("/one", "description")}
         row = dict(name="one", enabled=True, scope="user", pluginId=None, path="/one", description="description")
         guard.check_rows([row, dict(row, name="other")], expected)
-        for rows in ([], [row, row], [dict(row, path="/other")], [dict(row, enabled=1)],
+        omitted = {k: v for k, v in row.items() if k != "pluginId"}
+        guard.check_rows([row, dict(omitted, name="other", path="/other")], expected)
+        for rows in ([], [omitted], [row, row], [dict(row, path="/other")], [dict(row, enabled=1)],
                      [dict(row, description="old")], [dict(row, errors=["incomplete"])],
                      [dict(row, pluginId="other")], [dict(row, scope="project")]):
             with self.assertRaises(ValueError):
@@ -147,6 +149,12 @@ class Controlled(unittest.TestCase):
         for changes in (dict(workspace="/wrong"), dict(revision="b"*40), dict(history="")):
             with self.assertRaises(ValueError):
                 guard.controlled(SimpleNamespace(**{**vars(self.args), **changes}))
+        for path in ("/trusted/./codex", "/trusted//codex", "//trusted/codex", "/trusted/codex/",
+                     "/trusted/../codex", "codex", "/trusted/codex\0"):
+            with self.subTest(path=path), self.assertRaisesRegex(ValueError, "arguments"):
+                guard.controlled(SimpleNamespace(**{**vars(self.args), "codex": path}))
+        discovery.assert_not_called()
+        call.assert_not_called()
         for state in ("{}", "{source_conflict: true}", "{source_conflict: 0}"):
             self.args.case.write_text("input: {state: " + state + "}")
             with self.assertRaises((KeyError, ValueError)):
