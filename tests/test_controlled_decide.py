@@ -98,6 +98,11 @@ class Controlled(unittest.TestCase):
             self.rec.write_text(json.dumps({**doc, "source": {**doc["source"], field: value}}))
             with self.assertRaises(ValueError):
                 self.managed()
+        entry = next(iter(doc["artifacts"][0]["files"].values()))
+        entry["executable"] = int(entry["executable"])
+        self.rec.write_text(json.dumps(doc))
+        with self.assertRaisesRegex(ValueError, "receipt types"):
+            self.managed()
         self.install(["shared-review-gates"])
         with self.assertRaisesRegex(ValueError, "unapproved"):
             self.managed()
@@ -165,12 +170,50 @@ class Controlled(unittest.TestCase):
         call.assert_called_once()
         call.assert_called_once_with([sys.executable, "-IB", self.skills / "loop-engineering/scripts/loopctl.py",
                                       "decide", self.args.case, "--protected-history-sha256", "none"], decision=True)
+        self.args.history = "7a"*32
+        call.reset_mock()
+        guard.controlled(self.args)
+        call.assert_called_once_with([sys.executable, "-IB", self.skills / "loop-engineering/scripts/loopctl.py",
+                                      "decide", self.args.case, "--protected-history-sha256", self.args.history],
+                                     decision=True)
         call.return_value = (1, {"status": "rejected", "errors": ["SECRET"]})
         self.assertEqual(guard.controlled(self.args), {"status": "rejected", "errors": ["core-rejected"]})
         call.return_value = (1, denial)
         with self.assertRaises(ValueError):
             guard.controlled(self.args)
         call.reset_mock()
+
+        for file in (self.rec, self.skills / "docs-update/SKILL.md",
+                     Path(self.roots["templates"]) / "orchestration/loop-iteration-report.template.md"):
+            original = file.read_bytes()
+
+            def change_file(*args):
+                file.write_bytes(b"drift")
+                return rows
+
+            discovery.side_effect = change_file
+            with self.assertRaises(ValueError):
+                guard.controlled(self.args)
+            call.assert_not_called()
+            file.write_bytes(original)
+            discovery.side_effect = None
+            call.return_value = (0, denial)
+            self.assertEqual(guard.controlled(self.args), denial)
+            call.assert_called_once()
+            call.reset_mock()
+
+        original = self.rec.read_bytes()
+
+        def change_groups(*args):
+            self.install(list(self.catalog["groups"]))
+            self.managed()
+            return rows
+
+        discovery.side_effect = change_groups
+        with self.assertRaisesRegex(ValueError, "drift"):
+            guard.controlled(self.args)
+        call.assert_not_called()
+        self.rec.write_bytes(original)
 
         def drift(*args):
             self.args.case.write_text("changed")
@@ -230,3 +273,74 @@ sys.stdin.read()
                                                          (hello, listing)]):
             with self.assertRaisesRegex(ValueError, "unexpected listing"):
                 guard.discover("/trusted/codex", str(self.work), self.home)
+
+    def test_bootstrap_error(self):
+        import subprocess
+        result = subprocess.run([sys.executable, "-IB", "-S", guard.__file__, "/case",
+                                 "--codex", "/tool", "--workspace", "/work", "--revision", "a"*40,
+                                 "--protected-history-sha256", "none"], capture_output=True, timeout=10)
+        self.assertEqual((result.returncode, result.stderr), (1, b""))
+        self.assertEqual(json.loads(result.stdout), dict(status="rejected",
+                         errors=["controlled-decide-check-failed"]))
+
+    def test_live_protocol_fixture(self):
+        server = r"""
+import json, sys
+workspace, mode = sys.argv[1:]
+first = json.loads(input())
+assert first["method"] == "initialize"
+hello = dict(platformFamily="unix", platformOs="macos", codexHome=workspace+"/.codex",
+             userAgent="delivery/0.179.0 (macOS)")
+print(json.dumps(dict(id=first["id"], result=hello)), flush=True)
+assert json.loads(input()) == {"method":"initialized"}
+query = json.loads(input())
+assert query["method"] == "skills/list" and query["params"] == {"cwds":[workspace],"forceReload":True}
+assert isinstance(query["id"], str) and query["id"] != first["id"]
+row = dict(name="one", scope="user", pluginId=None, description="ok", path="/one", enabled=True)
+reply = dict(id=query["id"], result=dict(data=[dict(cwd=workspace, skills=[row], errors=[])]))
+if mode == "mixed":
+    reply["method"] = "unexpected"
+if mode == "number":
+    row["shortDescription"] = float("nan")
+print(json.dumps(reply), flush=True)
+if mode == "trailing":
+    sys.stdin.read()
+    sys.stdout.buffer.write(bytes([11]))
+
+"""
+        exchange = guard.exchange
+
+        def transport(command, requests=None):
+            if requests:
+                return exchange([sys.executable, "-IB", "-c", server, str(self.home), mode], requests)
+            return b"codex-cli 0.179.0" if "--version" in command else b'{"installed":[]}'
+
+        with patch.object(guard, "exchange", side_effect=transport):
+            mode = "ok"
+            rows = guard.discover("/tool", str(self.home), self.home)
+            guard.check_rows(rows, {"one": ("/one", "ok")})
+            for mode in ("mixed", "number", "trailing"):
+                with self.assertRaises(ValueError):
+                    guard.discover("/tool", str(self.home), self.home)
+        for number in (b"NaN", b"Infinity", b"-Infinity", b"1e999"):
+            raw = b'{"installed":[],"available":[{"name":"other","x":' + number + b'}]}'
+            with patch.object(guard, "exchange", side_effect=[b"codex-cli 0.179.0", raw]):
+                with self.assertRaises(ValueError):
+                    guard.discover("/tool", str(self.home), self.home)
+
+    def test_ambiguous_case_path(self):
+        import contextlib
+        import io
+        for suffix in ("/", "/.", "//", "/./", ""):
+            argv = ["controlled-decide", str(self.args.case) + suffix, "--workspace", str(self.work),
+                    "--codex", "/trusted/codex", "--revision", self.args.revision,
+                    "--protected-history-sha256", "none"]
+            with patch.object(sys, "argv", argv), patch.object(guard, "controlled") as launch:
+                launch.return_value = {"status": "decided"}
+                with contextlib.redirect_stdout(io.StringIO()):
+                    self.assertEqual(guard.main(), int(bool(suffix)))
+                if suffix:
+                    launch.assert_not_called()
+                else:
+                    launch.assert_called_once()
+                    self.assertEqual(launch.call_args.args[0].case, self.args.case)

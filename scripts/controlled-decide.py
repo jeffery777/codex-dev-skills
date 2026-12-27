@@ -13,10 +13,12 @@ import sys
 import time
 from types import SimpleNamespace
 
-import yaml
-
 ROOT = Path(__file__).resolve().parents[1]
-inventory = SimpleNamespace(**runpy.run_path(str(ROOT / "scripts/installer-inventory.py")))
+try:
+    import yaml
+    inventory = SimpleNamespace(**runpy.run_path(str(ROOT / "scripts/installer-inventory.py")))
+except Exception:
+    inventory = None
 LIMIT = 8 * 1024 * 1024
 VERSION = "0.179.0"
 
@@ -24,6 +26,16 @@ VERSION = "0.179.0"
 def require(ok, reason):
     if not ok:
         raise ValueError(reason)
+
+
+def canonical(value):
+    return json.dumps(value, sort_keys=True, allow_nan=False)
+
+
+def strict_json(raw):
+    value = inventory.load_json(raw.decode("utf-8"))
+    canonical(value)  # Reject non-finite numbers, including exponent overflow.
+    return value
 
 
 def exchange(command, requests=None, *, decision=False):
@@ -66,7 +78,7 @@ def exchange(command, requests=None, *, decision=False):
                     require(receive(), "missing response")
                 line, _, pending = pending.partition(b"\n")
                 require(not pending, "premature response")
-                response = inventory.load_json(line)
+                response = strict_json(line)
                 require(set(response) == {"id", "result"}, "unexpected response fields")
                 require(response["id"] == request["id"], "unexpected response")
                 results.append(response["result"])
@@ -76,10 +88,10 @@ def exchange(command, requests=None, *, decision=False):
             code = child.wait(timeout=remaining())
             remaining()
             if decision:
-                return code, inventory.load_json(pending)
+                return code, strict_json(pending)
             require(code == 0, "command failed")
             if requests:
-                require(not pending.strip(), "unexpected trailing response")
+                require(not pending, "unexpected trailing response")
                 return results
             return bytes(pending)
         finally:
@@ -89,7 +101,9 @@ def exchange(command, requests=None, *, decision=False):
 
 def discover(codex, workspace, home):
     require(exchange([codex, "--version"]).strip() == f"codex-cli {VERSION}".encode(), "CLI version")
-    inventory.check_plugins(exchange([codex, "plugin", "list", "--json"]))
+    plugins = exchange([codex, "plugin", "list", "--json"])
+    strict_json(plugins)
+    inventory.check_plugins(plugins)
     hello, listing = exchange([codex, "app-server", "--listen", "stdio://"], [
         {"id": 1, "method": "initialize", "params": {
             "clientInfo": {"name": "delivery", "title": "Delivery", "version": "1"},
@@ -130,12 +144,19 @@ def managed(home, catalogs, catalog, source):
     key = hashlib.sha256("\0".join(roots.values()).encode()).hexdigest()
     state = home / ".local/state/codex-dev-skills"
     require(not os.path.lexists(state / "backups/v1/.transaction.lock"), "installation in progress")
-    receipt = inventory.read_receipt(state / f"managed-{key}.json", catalogs, roots)
+    path = state / f"managed-{key}.json"
+    identity = inventory.fingerprint(path, "file")
+    receipt = inventory.read_receipt(path, catalogs, roots)
+    require(identity == inventory.fingerprint(path, "file"), "receipt changed")
     groups = inventory.expand(catalog, ["codex-delivery-workflow"])
     require(receipt and receipt["source"] == source and set(groups) <= set(receipt["groups"]),
             "unapproved installation")
+    require(canonical(receipt["source"]) == canonical(source)
+            and canonical(receipt["artifacts"]) == canonical(inventory.artifacts(catalog, receipt["groups"])),
+            "receipt types")
     items = inventory.artifacts(catalog, groups)
     identities = inventory.check_payload(items, roots)
+    identities["receipt"] = identity
     skills = Path(roots["skills"])
     owned = [item for item in items if item["kind"] == "skills"]
     inventory.check_skill_sources(skills, owned, [])
@@ -206,7 +227,7 @@ class Parser(argparse.ArgumentParser):
 
 def main():
     parser = Parser(description=__doc__, allow_abbrev=False)
-    parser.add_argument("case", type=Path)
+    parser.add_argument("case")
     for name in ("workspace", "codex", "revision"):
         parser.add_argument("--" + name, required=True, action="append")
     parser.add_argument("--protected-history-sha256", required=True, dest="history", action="append")
@@ -215,6 +236,9 @@ def main():
         for name in ("workspace", "codex", "revision", "history"):
             value, = getattr(args, name)
             setattr(args, name, value)
+        require(str(Path(args.case)) == args.case and not args.case.startswith("//"), "case path")
+        args.case = Path(args.case)
+        require(inventory is not None, "dependencies")
         result = controlled(args)
         print(json.dumps(result, allow_nan=False))
         return int(result["status"] != "decided")
