@@ -2,7 +2,7 @@
 
 ## Issue #518 的共用核心來源核對
 
-第 50 筆沿用 v0.50.0，固定來源為 `07ad547aa6c1074495abdbc08172f48ef7bb2ff0`，
+第 50 筆沿用 v0.50.0，固定來源為 `9fade2bf21e9b1fb1b3f556848463300c1fda26c`，
 `catalog.yaml` 的 SHA-256 為 `eaeaf205e94e0e53a619d022e459ea4c4a2d3561b982f448e11d1a33460cb8d4`。
 相較第 49 筆，受管檔案僅更新 `skills/loop-engineering/scripts/loop_core.py`。
 
