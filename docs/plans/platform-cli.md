@@ -83,3 +83,20 @@
 1. 執行 `./scripts/project-python -B -m unittest tests.test_platform_cli_contract`。測試以合成 Git 來源呼叫命令入口，核對 JSON、拒絕理由及執行前後的檔案內容。這不驗實機技能路由。
 2. P9 先分端驗最小介面，對同一輸入比對實際 CLI 版本、判定與呼叫次數。缺來源證據、誤路由或重複執行就停止該端放行。平台只轉換輸入與呈現結果，不複製核心規則。
 3. P9 在另有安裝授權的隔離環境分端試驗安裝、升級、回退與再升級。P10 再依[共存與版本驗收](platform-capabilities.md#技能來源與共存驗收)驗乾淨單裝、共存、更新、移除及回退，核對另一端及非受管資料不受影響。P10 分開驗明確選取與自動觸發，不支援的方式記錄依據與限制。
+
+## Codex CLI 受控交付判定
+
+macOS 使用預設位置的受管安裝進行受控交付時，從實際任務工作區呼叫[來源核對入口](../../scripts/controlled-decide.py)。主責先獨立核准乾淨的固定來源、安裝提交、工具與環境，確認工作區設定和執行路徑可信、只有一位寫入者，期間沒有安裝或換版。不能用待驗技能、收據自填的提交或清冊審查提交代替核准值。核對當前候選、政策、權限、人工關卡和保護歷史的責任不變。
+
+使用穩定、私有的任務目錄及預設設定，確認 Git、固定 Python、Codex 執行檔與其連結目標可信，工作區沒有不可信的設定或 hooks。先用來源庫解析 Python，再從原任務目錄執行，避免解析器切換工作目錄。各選項只能提供一次。SOURCE 為獨立核實的完整 Git 來源絕對路徑，REVISION 為該來源與安裝共同核准的完整提交，WORKSPACE 為預先確認的實體任務目錄，CODEX 為已驗 Codex CLI 0.179.0 執行檔絕對路徑，CASE 為已核對的固定任務 YAML 絕對路徑。HISTORY 用本次核實的保護歷史 SHA-256，確定沒有保護歷史才用 `none`。
+
+```sh
+PYTHON=$("$SOURCE/scripts/project-python" -IB -c 'import sys; print(sys.executable)') &&
+"$PYTHON" -IB "$SOURCE/scripts/controlled-decide.py" \
+  --workspace "$WORKSPACE" --codex "$CODEX" --revision "$REVISION" \
+  --protected-history-sha256 "$HISTORY" "$CASE"
+```
+
+入口限定預設 HOME 下的技能、範本、代理與狀態目錄，不支援自訂目標、非預設 CODEX_HOME、外掛共存或 Desktop 代驗。從安裝收據及來源清冊展開 `codex-delivery-workflow` 的相依群組，核對受管技能、CLI 模組、治理範本及 Core。可以另裝受管群組，額外目錄仍須檢查同名來源。沿用安裝器的保守規則，任何已安裝外掛或未知外掛狀態均停止。入口查詢即時外掛清單，啟動一次本機 App Server 強制重讀技能，複驗本機內容後才呼叫受管 `decide`。不啟動模型或執行建議路由。
+
+輸入須明填已核實的 `source_conflict: false`。缺證、衝突、程序身分不符或讀回異常時停止，保留原件並核對來源，禁止直接改呼叫裸命令繞過。核心拒絕時以退出碼 1 和固定 `core-rejected` 回報，其他核對失敗用 `controlled-decide-check-failed`。成功取得 JSON 仍須逐項讀取判定，人工停止與拒絕照原結果處置。採用結果前再次核對當前候選及來源，漂移即作廢。此入口不保證模型讀取前攔截、並行替換防護或其他平台當輪清單。正式掃描仍由人工啟動。

@@ -31,6 +31,8 @@ The historical v0.36.0 source pins Core v0.2.0 with twenty files and explicit pr
 <a id="who-it-is-for"></a>
 Codex 交付與審查以既有報告連結需求來源、保留條件與驗證，並列出條件式 Lesson candidates（無則 none）。候選先查既有規則，只作建議，不自動保存或改規則；完整 `dev-retro` 仍須當前使用者明確選取。
 
+macOS 的 Codex CLI 受管交付須先依[執行前來源核對流程](docs/plans/platform-cli.md#codex-cli-受控交付判定)確認技能、共用 CLI 與治理範本。來源不明時停止相依操作。
+
 ## 適合誰、何時使用
 
 適合維護開源或團隊 repository、需要明確驗收與人工決策邊界的使用者。
