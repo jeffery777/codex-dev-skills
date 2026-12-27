@@ -2776,6 +2776,50 @@ class CliTests(unittest.TestCase):
             self.assertIn(loop_core.calculate_event_hash({k: v for k, v in event.items() if k != "event_hash"}), output.getvalue())
             self.assertIn("replace-me", path.read_text(encoding="utf-8"))
 
+    def test_decide_requires_explicit_boolean_source_status(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = pathlib.Path(directory) / "source.json"
+            states = [{}] + [{"source_conflict": v} for v in (None, 0, 1, "false", "true", [], {}, True, False)]
+            for state in states:
+                with self.subTest(state=state):
+                    case = {"id": "docs", "input": {
+                        "request": {"kind": "docs", "risk": "routine"},
+                        "objective": {"clear": True, "complete": False},
+                        "state": state,
+                    }}
+                    path.write_text(json.dumps(case), encoding="utf-8")
+                    output = StringIO()
+                    with redirect_stdout(output):
+                        self.assertEqual(0, loopctl.main(
+                            ["decide", str(path), "--protected-history-sha256", "none"]
+                        ))
+                    result = json.loads(output.getvalue())["decision"]
+                    value = state.get("source_conflict")
+                    if value is False:
+                        self.assertEqual("docs-update", result["route"])
+                        continue
+                    reason = "source-of-truth-conflict" if value is True else "source-consistency-unknown"
+                    self.assertEqual({
+                        "case_id": "docs", "classification": "human-gate", "route": "human-gate",
+                        "execution_mode": "stop-for-human-gate", "next_decision": "blocked-by-human-gate",
+                        "complete": False, "violations": [reason], "notices": [],
+                    }, result)
+
+    def test_decide_rejects_malformed_gate_before_continuation(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = pathlib.Path(directory) / "gate.json"
+            path.write_text(json.dumps({"id": "resume", "input": {
+                "objective": {"clear": True, "complete": False},
+                "state": {"source_conflict": False, "human_gate": ["pending"], "interrupted": True},
+            }}), encoding="utf-8")
+            output = StringIO()
+            with redirect_stdout(output):
+                self.assertEqual(1, loopctl.main(["decide", str(path), "--protected-history-sha256", "none"]))
+            result = json.loads(output.getvalue())
+            self.assertEqual("rejected", result["status"])
+            self.assertIn("human_gate", result["errors"][0])
+            self.assertNotIn("decision", result)
+
     def test_decide_command_calls_production_router(self):
         with tempfile.TemporaryDirectory() as directory:
             path = pathlib.Path(directory) / "decision.yaml"

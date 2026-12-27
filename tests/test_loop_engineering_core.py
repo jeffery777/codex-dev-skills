@@ -66,6 +66,47 @@ class WorkflowDecisionTests(unittest.TestCase):
         result = self.evaluate({"objective": {"clear": False}})
         self.assertEqual("human-gate", result["route"])
 
+    def test_unknown_source_at_completion_preserves_all_missing_evidence(self):
+        result = self.evaluate({
+            "objective": {"complete": True},
+            "state": {"source_conflict": None, "task_status": [], "review": {}, "human_gate": []},
+        })
+        self.assertEqual("human-gate", result["route"])
+        self.assertFalse(result["complete"])
+        self.assertEqual(
+            ["completion-evidence-missing:source-consistent,task-terminal,"
+             "verification-passed,review-satisfied,human-gate-satisfied"],
+            result["violations"],
+        )
+
+    def test_unknown_source_cannot_resume_early(self):
+        for value in (None, 0, 1, "true", "false", [], {}):
+            with self.subTest(value=value):
+                result = self.evaluate({"state": {
+                    "source_conflict": value,
+                    "goal_status": "blocked",
+                    "security_scan": {"status": "running", "phase": "reporting"},
+                }})
+                self.assertEqual("blocked-by-human-gate", result["next_decision"])
+                self.assertEqual(["source-consistency-unknown"], result["violations"])
+
+    def test_missing_source_preserves_prior_refusals(self):
+        data = base_input()
+        del data["state"]["source_conflict"]
+        case = {"id": "missing", "input": data}
+        self.assertEqual(["source-consistency-unknown"], core.evaluate_workflow_case(case)["violations"])
+        data["objective"]["clear"] = False
+        self.assertEqual(["objective-unclear"], core.evaluate_workflow_case(case)["violations"])
+        data["request"]["requires_external_write"] = True
+        self.assertEqual(["external-write-not-authorized"], core.evaluate_workflow_case(case)["violations"])
+
+    def test_malformed_completion_fields_cannot_resume(self):
+        for field in ("task_status", "review", "human_gate"):
+            for value in (["pending"], {}):
+                with self.subTest(field=field, value=value):
+                    with self.assertRaisesRegex(core.LoopContractError, field):
+                        self.evaluate({"state": {field: value, "interrupted": True}})
+
     def test_source_conflict_stops(self):
         result = self.evaluate({"state": {"source_conflict": True}})
         self.assertIn("source-of-truth-conflict", result["violations"])

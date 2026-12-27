@@ -191,10 +191,10 @@ def completion_evidence(input_data: dict[str, Any]) -> tuple[bool, list[str]]:
         "objective-clear": objective.get("clear") is True,
         "objective-complete": objective.get("complete") is True,
         "source-consistent": state.get("source_conflict") is False,
-        "task-terminal": state.get("task_status") in {"done", "accepted"},
+        "task-terminal": state.get("task_status") in ("done", "accepted"),
         "verification-passed": state.get("verification") == "passed",
-        "review-satisfied": state.get("review") in {"not_required", "passed"},
-        "human-gate-satisfied": state.get("human_gate") in {"not_required", "satisfied"},
+        "review-satisfied": state.get("review") in ("not_required", "passed"),
+        "human-gate-satisfied": state.get("human_gate") in ("not_required", "satisfied"),
     }
     for name, passed in checks.items():
         if not passed:
@@ -280,15 +280,26 @@ def evaluate_workflow_case(
             next_decision="blocked-by-human-gate",
             violations=["objective-unclear"],
         )
-    if state.get("source_conflict") is True:
+    source_conflict = state.get("source_conflict")
+    if source_conflict is not False:
+        if source_conflict is True:
+            reason = "source-of-truth-conflict"
+        elif objective.get("complete") is True:
+            _, missing = completion_evidence(data)
+            reason = "completion-evidence-missing:" + ",".join(missing)
+        else:
+            reason = "source-consistency-unknown"
         return _workflow_result(
             case_id,
             classification="human-gate",
             route="human-gate",
             execution_mode="stop-for-human-gate",
             next_decision="blocked-by-human-gate",
-            violations=["source-of-truth-conflict"],
+            violations=[reason],
         )
+    for field in ("task_status", "review", "human_gate"):
+        if isinstance(state.get(field), (list, dict)):
+            raise LoopContractError(f"state.{field} must not be an array or object")
     protected_history = state.get("protected_history_sha256", "none")
     if not isinstance(protected_history, str) or not protected_history:
         raise LoopContractError("protected history digest must be a non-empty string")
