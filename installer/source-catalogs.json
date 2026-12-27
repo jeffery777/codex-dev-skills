@@ -95748,7 +95748,7 @@
     },
     {
       "catalog_sha256": "eaeaf205e94e0e53a619d022e459ea4c4a2d3561b982f448e11d1a33460cb8d4",
-      "reviewed_revision": "9fade2bf21e9b1fb1b3f556848463300c1fda26c",
+      "reviewed_revision": "0b8196b4db972e77bbe338a3ee2981e67200d3e0",
       "version": "0.50.0",
       "core": {
         "repository": "jeffery777/engineering-workflow-core",
@@ -96964,7 +96964,7 @@
                   "executable": false
                 },
                 "references/security-scan-recovery.md": {
-                  "sha256": "fb13229fb129e2bc5896e4ff554921d494baa7b5d8fde23eecf8c07c77e6a430",
+                  "sha256": "85c52e2fed53e998c07fb3f45458cd16c46272523d0783f2ad97e0a100b72280",
                   "executable": false
                 },
                 "references/task-coordination.md": {

@@ -853,7 +853,7 @@ exec "''' + real + '''" "$@"
                 inventory.check_payload(receipt["artifacts"], self.roots)
 
     def test_issue518_source_guard_mapping(self):
-        revision = "9fade2bf21e9b1fb1b3f556848463300c1fda26c"
+        revision = "0b8196b4db972e77bbe338a3ee2981e67200d3e0"
         baseline = "31ae44a8ca2edece229f175d8cad1cb02dc9e348"
         prior = json.loads(subprocess.check_output(
             ["git", "-C", str(ROOT), "show", f"{baseline}:installer/source-catalogs.json"]))
@@ -870,17 +870,27 @@ exec "''' + real + '''" "$@"
         expected.update(reviewed_revision=revision, catalog_sha256=hashlib.sha256(
             (source / "catalog.yaml").read_bytes()).hexdigest())
         skill = "skills/loop-engineering"
-        script = f"{skill}/scripts/loop_core.py"
-        entry, = (a["files"]["scripts/loop_core.py"] for g in expected["groups"].values()
+        files, = (a["files"] for g in expected["groups"].values()
                   for a in g["artifacts"] if a["source"] == skill)
-        digest = hashlib.sha256((source / script).read_bytes()).hexdigest()
-        self.assertNotEqual(entry["sha256"], digest)
-        entry["sha256"] = digest
+        paths = ("scripts/loop_core.py", "references/security-scan-recovery.md")
+        for relative in paths:
+            self.assertIn(f"{skill}/{relative}", section)
+            digest = hashlib.sha256((source / skill / relative).read_bytes()).hexdigest()
+            self.assertNotEqual(files[relative]["sha256"], digest)
+            files[relative]["sha256"] = digest
         self.assertEqual(expected, new)
-        (source / script).write_bytes(subprocess.check_output(
-            ["git", "-C", str(ROOT), "show", f"{old['reviewed_revision']}:{script}"]))
-        with self.assertRaisesRegex(ValueError, "source payload differs from reviewed catalog"):
-            inventory.load_source(source, REGISTRY["catalogs"])
+        for relative in paths:
+            with self.subTest(relative=relative):
+                path = source / skill / relative
+                original = path.read_bytes()
+                try:
+                    path.write_bytes(subprocess.check_output(
+                        ["git", "-C", str(ROOT), "show", f"{old['reviewed_revision']}:{skill}/{relative}"]))
+                    with self.assertRaisesRegex(ValueError, "source payload differs from reviewed catalog"):
+                        inventory.load_source(source, REGISTRY["catalogs"])
+                finally:
+                    path.write_bytes(original)
+                self.assertEqual(new, inventory.load_source(source, REGISTRY["catalogs"])[0])
 
     def test_issue518_same_version_roundtrip(self):
         self.assert_release_roundtrip(*REGISTRY["catalogs"][48:50], "0.50.0")
