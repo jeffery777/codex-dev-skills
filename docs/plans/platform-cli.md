@@ -100,3 +100,18 @@ PYTHON=$("$SOURCE/scripts/project-python" -IB -c 'import sys; print(sys.executab
 入口限定預設 HOME 下的技能、範本、代理與狀態目錄，不支援自訂目標、非預設 CODEX_HOME、外掛共存或 Desktop 代驗。從安裝收據及來源清冊展開 `codex-delivery-workflow` 的相依群組，核對受管技能、CLI 模組、治理範本及 Core。可以另裝受管群組，額外目錄仍須檢查同名來源。沿用安裝器的保守規則，任何已安裝外掛或未知外掛狀態均停止。入口查詢即時外掛清單，啟動一次本機 App Server 強制重讀技能，複驗本機內容後才呼叫受管 `decide`。不啟動模型或執行建議路由。
 
 輸入須明填已核實的 `source_conflict: false`。缺證、衝突、程序身分不符或讀回異常時停止，保留原件並核對來源，禁止直接改呼叫裸命令繞過。核心拒絕時以退出碼 1 和固定 `core-rejected` 回報，其他核對失敗用 `controlled-decide-check-failed`。成功取得 JSON 仍須逐項讀取判定，人工停止與拒絕照原結果處置。採用結果前再次核對當前候選及來源，漂移即作廢。此入口不保證模型讀取前攔截、並行替換防護或其他平台當輪清單。正式掃描仍由人工啟動。
+
+## Antigravity 終端的合成判定
+
+在 macOS 的 Antigravity 原生終端，可明確指定[唯讀入口](../../scripts/antigravity-decide.py)，用固定來源的共用核心預覽一筆合成任務。這條路徑不呼叫 Codex CLI、不註冊或選取技能，也不執行建議路由。現有安裝器及 Codex 受管交付仍須完成原有檢查。若原操作因來源衝突或缺證停止，不得改用此入口續行。
+
+1. 主責先核實授權、當前候選及完整差異、政策、工作區與工具來源。使用私有、可信、無並行變更的隔離工作區，只有一位寫入者。確認沒有未核實指令、技能、外掛或設定參與操作。不能確認時停止。
+2. 從工作區根目錄操作。其直接子目錄 `p10-source` 須為已獨立核准的完整乾淨 clone，含可信 Git 設定與原生 `.git` 目錄。先從獨立可信來源核對完整提交、入口原始位元組、系統 Git 和 Python 3.12.9 的絕對路徑與執行環境。不要從待驗副本自行產生核准值。
+3. 在根目錄準備一份經核准的 `case.json`，依[判定範本](../../templates/orchestration/loop-decision-input.template.yaml)填入實值，使用 UTF-8 JSON，至多 64 KiB。獨立核對其 SHA-256。人工關卡必須明填，僅接受 `not_required`、`pending` 或 `satisfied`，`blocked` 與未知值皆停止。核實來源後才填 `input.state.source_conflict: false`。主責從可信最新完整有序事件依 `loop_core.protected_history_digest` 核對受保護歷史，確定沒有受保護事件才用 `none`。同一值須明填於 `input.state.protected_history_sha256`。未知、過期或不一致就停止。
+
+```sh
+"$PYTHON" -ISB "$WORKSPACE/p10-source/scripts/antigravity-decide.py" \
+  "$WORKSPACE" "$REVISION" "$CASE_SHA256" "$HISTORY"
+```
+
+參數依序為當前工作區實體絕對路徑、核准的完整提交、輸入摘要和歷史值。入口從固定來源核對清冊、範本與程式，直接呼叫 `loop_core.evaluate_workflow_case`。外部寫入和兩種掃描補救授權均為假。失敗時回報 `antigravity-decide-check-failed` 並停止。成功時核對 `source` 的提交、清冊、範本、輸入及歷史摘要，再讀取完整 `decision`，退出碼零仍可能要求拒絕或人工確認。採用前重核來源和任務，發生漂移就作廢。入口不會自行找回最新歷史、證明模型實讀版本或保護同時換檔。
