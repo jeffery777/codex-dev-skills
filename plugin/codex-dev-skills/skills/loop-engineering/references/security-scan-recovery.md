@@ -12,6 +12,15 @@ three state projections separate:
 - Goal status is runtime progress projection only;
 - phase worker status is capability evidence only.
 
+Before any continuation below, independently verify the source, current
+authority and protected history. Require an explicit boolean `false` for
+`source_conflict` after verification. Stop dependent work on a conflict,
+unknown source or pending `human_gate`. Preserve the scan without cancelling
+or resubmitting it. When the pending gate blocks a running scan, the router
+returns `security-scan-remains-running`. Earlier checks can stop without
+that notice. Read the native status again and recheck the decision and
+authority after the gate clears. Never override a stop or a safety policy.
+
 If scan-native status is `running`, a blocked Goal or a worker
 `safety_refused` result must not fail or abandon the scan. Route through
 `task-continuation`, preserve scan-local artifacts, and continue as follows:

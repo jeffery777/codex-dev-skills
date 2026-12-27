@@ -30,7 +30,7 @@ class LoopStateRoadmapDocsTests(unittest.TestCase):
                     {"id": selector, "input": {
                         "request": {"kind": kind, "risk": risk or "routine"},
                         "objective": {"clear": True},
-                        "state": {"protected_history_sha256": "none"},
+                        "state": {"protected_history_sha256": "none", "source_conflict": False},
                     }},
                     trusted_authority={"protected_history_sha256": "none"},
                 )
@@ -49,7 +49,7 @@ class LoopStateRoadmapDocsTests(unittest.TestCase):
                 current = {
                     "request": {"kind": "continuation", "scheduled": True},
                     "objective": {"clear": True},
-                    "state": {"protected_history_sha256": "none"},
+                    "state": {"protected_history_sha256": "none", "source_conflict": False},
                     "runtime": {"surface": surface, "capabilities": {"scheduler": scheduler}},
                 }
                 continuation = loop_core.evaluate_workflow_case(

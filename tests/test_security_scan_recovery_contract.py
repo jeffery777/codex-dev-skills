@@ -23,6 +23,10 @@ class SecurityScanRecoveryContractTests(unittest.TestCase):
         self.assertIn(reference, entrypoint)
         self.assertIn("Security scan continuation, recovery, or reporting", entrypoint)
         skill = read(f"skills/loop-engineering/{reference}")
+        recovery = skill.index("Route through")
+        for guard in ("source_conflict", "human_gate", "security-scan-remains-running"):
+            with self.subTest(guard=guard):
+                self.assertIn(guard, skill[:recovery])
         for phrase in (
             "# Security Scan Recovery",
             "scan-native status",

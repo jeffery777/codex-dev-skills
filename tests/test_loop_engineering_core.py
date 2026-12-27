@@ -66,6 +66,60 @@ class WorkflowDecisionTests(unittest.TestCase):
         result = self.evaluate({"objective": {"clear": False}})
         self.assertEqual("human-gate", result["route"])
 
+    def test_unknown_source_at_completion_preserves_all_missing_evidence(self):
+        result = self.evaluate({
+            "objective": {"complete": True},
+            "state": {"source_conflict": None, "task_status": [], "review": {}, "human_gate": []},
+        })
+        self.assertEqual("human-gate", result["route"])
+        self.assertFalse(result["complete"])
+        self.assertEqual(
+            ["completion-evidence-missing:source-consistent,task-terminal,"
+             "verification-passed,review-satisfied,human-gate-satisfied"],
+            result["violations"],
+        )
+
+    def test_unknown_source_cannot_resume_early(self):
+        for value in (None, 0, 1, "true", "false", [], {}):
+            with self.subTest(value=value):
+                result = self.evaluate({"state": {
+                    "source_conflict": value,
+                    "goal_status": "blocked",
+                    "security_scan": {"status": "running", "phase": "reporting"},
+                }})
+                self.assertEqual("blocked-by-human-gate", result["next_decision"])
+                self.assertEqual(["source-consistency-unknown"], result["violations"])
+
+    def test_missing_source_precedes_pending_gate_and_running_notice(self):
+        data = base_input()
+        del data["state"]["source_conflict"]
+        data["state"].update(human_gate="pending", goal_status="blocked",
+                             security_scan={"status": "running"})
+        result = core.evaluate_workflow_case(
+            {"id": "pending", "input": data},
+            trusted_authority={"protected_history_sha256": "none"},
+        )
+        self.assertEqual("blocked-by-human-gate", result["next_decision"])
+        self.assertEqual(["source-consistency-unknown"], result["violations"])
+        self.assertEqual([], result["notices"])
+
+    def test_missing_source_preserves_prior_refusals(self):
+        data = base_input()
+        del data["state"]["source_conflict"]
+        case = {"id": "missing", "input": data}
+        self.assertEqual(["source-consistency-unknown"], core.evaluate_workflow_case(case)["violations"])
+        data["objective"]["clear"] = False
+        self.assertEqual(["objective-unclear"], core.evaluate_workflow_case(case)["violations"])
+        data["request"]["requires_external_write"] = True
+        self.assertEqual(["external-write-not-authorized"], core.evaluate_workflow_case(case)["violations"])
+
+    def test_malformed_completion_fields_cannot_resume(self):
+        for field in ("task_status", "review", "human_gate"):
+            for value in (["pending"], {}):
+                with self.subTest(field=field, value=value):
+                    with self.assertRaisesRegex(core.LoopContractError, field):
+                        self.evaluate({"state": {field: value, "interrupted": True}})
+
     def test_source_conflict_stops(self):
         result = self.evaluate({"state": {"source_conflict": True}})
         self.assertIn("source-of-truth-conflict", result["violations"])
@@ -172,6 +226,29 @@ class WorkflowDecisionTests(unittest.TestCase):
             trusted_authority={"protected_history_sha256": digest_value},
         )
         self.assertEqual("implementation-slice", result["route"])
+
+    def test_pending_gate_precedes_running_scan_recovery(self):
+        for failure, retries in (("none", 0), ("safety_refused", 0), ("safety_refused", 2)):
+            with self.subTest(failure=failure, retries=retries):
+                state = {
+                    "goal_status": "blocked",
+                    "human_gate": "pending",
+                    "security_scan": {
+                        "status": "running",
+                        "phase": "reporting",
+                        "worker_failure_kind": failure,
+                        "worker_retry_count": retries,
+                    },
+                }
+                authority = {"parent_security_scan_fallback_authorized": True}
+                result = self.evaluate({"state": state}, trusted_authority=authority)
+                self.assertEqual("blocked-by-human-gate", result["next_decision"])
+                self.assertEqual("stop-for-human-gate", result["execution_mode"])
+                self.assertEqual(["human-gate-pending"], result["violations"])
+                self.assertIn("security-scan-remains-running", result["notices"])
+                state["human_gate"] = "satisfied"
+                resumed = self.evaluate({"state": state}, trusted_authority=authority)
+                self.assertEqual("continue", resumed["next_decision"])
 
     def test_running_scan_goal_projection_conflict_remains_resumable(self):
         result = self.evaluate(
