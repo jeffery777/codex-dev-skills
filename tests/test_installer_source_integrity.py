@@ -852,6 +852,35 @@ exec "''' + real + '''" "$@"
                 self.assertEqual(entry["catalog_sha256"], receipt["source"]["catalog_sha256"])
                 inventory.check_payload(receipt["artifacts"], self.roots)
 
+    def test_v0510_mapping_preserves_reviewed_payload(self):
+        revision = "53fa5e41a13d4f45e6d9521d8aa1a903938717c5"
+        prior = json.loads(subprocess.check_output(
+            ["git", "-C", str(ROOT), "show", f"{revision}:installer/source-catalogs.json"]))
+        self.assertEqual(50, len(prior["catalogs"]))
+        self.assertEqual(prior["catalogs"], REGISTRY["catalogs"][:50])
+        old, new = REGISTRY["catalogs"][49:51]
+        self.assertEqual("0.50.0", old["version"])
+        self.assertEqual(6, len(old["groups"]))
+        self.assertEqual(dict(old, reviewed_revision=revision, version="0.51.0",
+                              catalog_sha256="c983379ad6edf6ccce7f76e0e212ae91f68a955017c49ff01d221b63e3190d50"), new)
+        section = (ROOT / "docs/installer-source-integrity.md").read_text().split("## Issue #529 ", 1)[1].split("\n## ", 1)[0]
+        self.assertIn(revision, section)
+        self.assertIn(new["catalog_sha256"], section)
+        selected, identity = inventory.load_source(self.fixed_source(revision), REGISTRY["catalogs"])
+        self.assertEqual(new, selected)
+        self.assertEqual(revision, identity["revision"])
+
+    def test_v0510_roundtrip_from_v0500_release(self):
+        self.assert_release_roundtrip(REGISTRY["catalogs"][45], REGISTRY["catalogs"][50], "0.50.0")
+
+    def test_v0510_roundtrip_from_source_guard(self):
+        self.assert_release_roundtrip(*REGISTRY["catalogs"][49:51], "0.50.0")
+
+    def test_v0510_receipt_failure_restores_v0500(self):
+        old, new = (REGISTRY["catalogs"][i] for i in (45, 50))
+        self.assert_receipt_fault_restores_tree(
+            old["version"], old["reviewed_revision"], target_revision=new["reviewed_revision"])
+
     def test_issue518_source_guard_mapping(self):
         revision = "0b8196b4db972e77bbe338a3ee2981e67200d3e0"
         baseline = "31ae44a8ca2edece229f175d8cad1cb02dc9e348"

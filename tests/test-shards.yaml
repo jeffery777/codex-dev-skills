@@ -35,6 +35,7 @@ shards:
       - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_v0480_roundtrip_from_v0470
       - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_v0490_roundtrip_from_v0480
       - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_v0500_roundtrip_from_v0490
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_v0510_mapping_preserves_reviewed_payload
       - tests.test_eval_context_continuity
       - tests.test_eval_agent_routing
       - tests.test_memory_governance_core
@@ -111,6 +112,8 @@ shards:
       - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_v0480_evidence_graph_and_source
       - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_v0490_coordination_and_source
       - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_v0500_recovery_and_source
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_v0510_roundtrip_from_source_guard
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_v0510_roundtrip_from_v0500_release
       - tests.test_eval_memory_operation
       - tests.test_memory_m0_contract_docs
       - tests.test_memoryctl
@@ -243,6 +246,7 @@ shards:
       - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_v040_integrated_to_current_receipt_fault_restores_exact_tree
       - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_v0420_mapping_preserves_twenty_seven_catalogs_and_real_payload
       - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_v0450_receipt_failure_restores_v0440
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_v0510_receipt_failure_restores_v0500
       - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_verified_identity_drift_during_state_probe_is_preserved
       - tests.test_eval_loop_engineering
       - tests.test_eval_memory_sqlite
