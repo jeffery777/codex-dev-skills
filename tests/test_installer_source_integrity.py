@@ -852,6 +852,42 @@ exec "''' + real + '''" "$@"
                 self.assertEqual(entry["catalog_sha256"], receipt["source"]["catalog_sha256"])
                 inventory.check_payload(receipt["artifacts"], self.roots)
 
+    def test_v0510_mapping_preserves_reviewed_payload(self):
+        revision = "1291e6d5d9791e2a6ac551c1fe5784785d803a1e"
+        prior = json.loads(subprocess.check_output(
+            ["git", "-C", str(ROOT), "show", f"{revision}:installer/source-catalogs.json"]))
+        self.assertEqual(51, len(prior["catalogs"]))
+        self.assertEqual(prior["catalogs"], REGISTRY["catalogs"][:51])
+        old, new = REGISTRY["catalogs"][50:52]
+        self.assertEqual("0.50.0", old["version"])
+        self.assertEqual(6, len(old["groups"]))
+        self.assertEqual(dict(old, reviewed_revision=revision, version="0.51.0",
+                              catalog_sha256="5d762cf3b42ab32afe0fdae0360c18872ba89fbc08c8425d016fb3bdef9f1144"), new)
+        section = (ROOT / "docs/installer-source-integrity.md").read_text().split("## Issue #529 ", 1)[1].split("\n## ", 1)[0]
+        self.assertIn(revision, section)
+        self.assertIn(new["catalog_sha256"], section)
+        source = self.fixed_source(revision)
+        selected, identity = inventory.load_source(source, REGISTRY["catalogs"])
+        self.assertEqual(new, selected)
+        self.assertEqual(revision, identity["revision"])
+
+        # The superseded PR head is reachable but its unpublished catalog is not approved.
+        subprocess.run(["git", "-C", str(source), "checkout", "--quiet", "--detach",
+                        "f07eae127cd74bb484387c2af746acbed6934ac6"], check=True, capture_output=True)
+        with self.assertRaisesRegex(ValueError, "unsupported source catalog"):
+            inventory.load_source(source, REGISTRY["catalogs"])
+
+    def test_v0510_roundtrip_from_v0500_release(self):
+        self.assert_release_roundtrip(REGISTRY["catalogs"][45], REGISTRY["catalogs"][51], "0.50.0")
+
+    def test_v0510_roundtrip_from_review_execution(self):
+        self.assert_release_roundtrip(*REGISTRY["catalogs"][50:52], "0.50.0")
+
+    def test_v0510_receipt_failure_restores_v0500(self):
+        old, new = (REGISTRY["catalogs"][i] for i in (45, 51))
+        self.assert_receipt_fault_restores_tree(
+            old["version"], old["reviewed_revision"], target_revision=new["reviewed_revision"])
+
     def test_issue523_review_execution_mapping(self):
         revision = "b38ee19ed7b5ae802cbf0842cfbb455eec2d663d"
         prior = json.loads(subprocess.check_output(
