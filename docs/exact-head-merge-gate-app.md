@@ -100,7 +100,7 @@ trusted checkout. Keep both the interpreter and the executor outside the
 clean physical checkout under review for `run`, `resume`, and `adopt`.
 Git must support `--attr-source` to read changes independently of the
 reviewed tree's attributes. Unsupported Git stops the review. Replace
-the sample values with the PR commits, qualified profile settings and
+the sample values with the PR commits, selected model and effort and
 verified CLI path, version and SHA-256. Keep inputs and fresh outputs private.
 Example `request.json` for one role and `requirements.json` for the range:
 
@@ -117,6 +117,39 @@ with the Python interpreter for each required CLI role, using distinct tasks.
 The static reviewer sees the brief and diff. Include required unchanged
 context and verification results in the brief. Only a completed task with
 an identical request supports `resume`.
+
+### Select the runtime for a formal CLI review
+
+The trusted role file supplies the instructions, read-only boundary and
+recommended model and effort. Keep that file intact. Select the model and
+effort in the private request. For every selection, independently verify
+platform permission, task capability, reviewer independence and any applicable
+minimum requirements before dispatch. Keep the basis with the private review
+records. Stop on missing evidence, denied operations or conflicting instructions.
+A different model cannot override a denial. These steps apply to formal reviews
+and do not restrict personal model preferences.
+
+For a different model or effort, use the same trusted executor for these steps.
+
+1. Add `--preview-selection` to the intended `run` or `resume` command with a
+   fresh output path. Inspect the task, role, profile digest, candidate, CLI
+   version and digest, configuration and protected input digest. The preview
+   does not dispatch the reviewer or grant permission.
+2. After the independent checks, repeat the command with a fresh output path
+   and replace the preview flag with `--confirmed-selection NONCE:SHA256` from
+   the preview's `confirmation` field. Each resume uses the same request and
+   session but requires a new preview bound to the next generation and prior
+   result. A new task requires a new session. A CLI readback mismatch stops use.
+3. Before adoption, recheck the actual execution and its evidence. Pass
+   `--reviewed-selection RESULT_SHA256` once per selected non-default result,
+   using its `result_digest`. Keep all other review and scan checks.
+
+The v3 envelope retains default `review-execution/v1` rows. Configured
+`review-execution/v2` rows bind each decision to one execution. The hosted
+validator checks the OWNER attestation and its bindings. Digests alone cannot
+prove authorization, capability or a local process. Old validators reject
+configured rows. Use them only after separate trusted activation. Never
+reinterpret earlier ineligible executions or use a candidate to approve itself.
 
 Keep the same machine and account for the PR. Private records live under
 `~/.local/state/codex-dev-skills/reviews/<repository-digest>/`. Keep them
@@ -169,8 +202,12 @@ native findings in their original recorded order.
 ### Verify a manually launched native diff scan
 
 Keep the original private directory stable and outside the checkout. Before
-adoption, independently check the authorized operator, actual tool and model,
-execution record, scan ID, candidate and scope. Stop if evidence is missing,
+adoption, independently verify the operator's authority, eligibility to use
+the official tool for this run, tool identity, execution record, scan ID,
+candidate and scope. Verify the actual model when required by the platform
+or applicable policy, or when claiming model-specific qualification.
+Otherwise record available model evidence and mark unknowns explicitly.
+Stop if applicability is unclear, required evidence is missing, or evidence
 conflicts or indicates simulation. A completion event, access indicator or
 successful format check alone cannot establish that a real scan ran.
 
@@ -199,7 +236,7 @@ detect joint rollback of files and trusted records or temporary changes
 between reads. Preserve old nested v1 evidence with its original validator
 for historical use only. Once the default branch switches controllers,
 repeat adoption with the new trusted executor for pending PRs requiring a
-scan. Never relabel an old receipt. The transition PR uses the incumbent
+scan. Never relabel an old receipt. An ordinary transition uses the incumbent
 controller plus manual verification of the same evidence.
 
 For a native Git diff, adoption checks the checkout origin, head and
@@ -355,6 +392,8 @@ merge a bridge that keeps the old workflow and pin, then update its bound rollou
 PR with that base, the new workflow, and the final ordinary sole-new pin. Keep
 enforcement active throughout this normal transition.
 
+## Maintenance recovery
+
 If existing CI or the trusted default-branch controller cannot run, this bridge
 can itself be blocked. Stop the dependent merge and prepare an explicitly
 authorized maintenance recovery plan. Bind it to the actual PR and exact
@@ -364,6 +403,44 @@ review-thread, deletion and non-fast-forward protections. Do not disable the
 whole ruleset or treat local tests as successful hosted CI. An approved recovery
 exception remains an exception, not a passed readiness check. A final pin update
 in a candidate is source consistency, not deployed trust or merge authority.
+
+The Owner may also consider a repair when a running controller's qualification
+rule demonstrably blocks its own correction. Show the defective rule, its
+effect on an otherwise qualified review and why the ordinary process cannot
+accept the repair. A missing receipt, a model denial, a failed test or missing
+evidence alone does not establish this defect.
+
+For this qualification failure only, apply all of these limits:
+
+1. Obtain a recorded Owner decision outside the candidate that takes effect
+   independently of the repair PR before using any revised criterion. Record
+   the defective rule, affected roles, actual selection and qualification
+   evidence, independent review procedure, scope, version and expiry. Without
+   that decision the incumbent rules apply. Never use the candidate to approve
+   itself or carry over an earlier maintenance exception.
+2. Independently review the complete repair outside the candidate executor.
+   Require technical read-only access, separate deep and security reviews,
+   reviewer independence, platform permission, verified capability and actual
+   execution evidence. Verify the official full-range scan under the effective
+   terms. Keep successful upstream CI, closed findings, resolved threads and
+   all other safeguards. Bind evidence to the repository, PR, base, head,
+   merge base, tree and full diff digest. Stop on drift or uncertainty.
+3. Obtain separate Owner approval of the exact maintenance window. Include
+   the operator, deadline and all affected refs. Obtain explicit approval of
+   the complete original, proposed and restoration ruleset payloads and their
+   exact differences. Verify the backup on another device and require evidence
+   of a successful recovery rehearsal before opening the window.
+   Stop competing writes, queued merges and automatic merges across all
+   affected refs. If isolation or recovery is uncertain, do not open the window.
+4. Limit relief to the blocked v3 readiness requirement for one repair PR.
+   Keep the failed or missing result visible. Never manufacture a receipt.
+   Restore immediately after one attempt, even if the outcome is unknown,
+   or sooner on error, drift or expiry. Verify the full ruleset and effective
+   protections on every affected ref before reconciling the outcome. Keep
+   merges stopped until a fresh ordinary canary verifies the original App,
+   current v3 evidence and enforcement. Review any code rollback separately.
+
+## Actions event policy and initial ruleset preview
 
 Actions event policies are a separate boundary. When a public repository blocks
 `pull_request_target`, review each trusted workflow and obtain authorization for

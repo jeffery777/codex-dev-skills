@@ -852,6 +852,49 @@ exec "''' + real + '''" "$@"
                 self.assertEqual(entry["catalog_sha256"], receipt["source"]["catalog_sha256"])
                 inventory.check_payload(receipt["artifacts"], self.roots)
 
+    def test_issue523_review_execution_mapping(self):
+        revision = "b38ee19ed7b5ae802cbf0842cfbb455eec2d663d"
+        prior = json.loads(subprocess.check_output(
+            ["git", "-C", str(ROOT), "show", f"{revision}:installer/source-catalogs.json"]))
+        self.assertEqual(50, len(prior["catalogs"]))
+        self.assertEqual(prior["catalogs"], REGISTRY["catalogs"][:50])
+        old, new = REGISTRY["catalogs"][49:51]
+        section = (ROOT / "docs/installer-source-integrity.md").read_text().split("## Issue #523 ", 1)[1].split("\n## ", 1)[0]
+        self.assertIn(revision, section)
+        self.assertIn(new["catalog_sha256"], section)
+        source = self.fixed_source(revision)
+        self.assertEqual(new, inventory.load_source(source, REGISTRY["catalogs"])[0])
+        expected = json.loads(json.dumps(old))
+        expected.update(reviewed_revision=revision, catalog_sha256=hashlib.sha256(
+            (source / "catalog.yaml").read_bytes()).hexdigest())
+        for name in ("scripts/review_execution.py", "policies/github-exact-head-enforcement-profile.md"):
+            with self.subTest(name=name):
+                self.assertIn(name, section)
+                entry, = (a["files"][""] for g in expected["groups"].values()
+                          for a in g["artifacts"] if a["source"] == name)
+                path = source / name
+                original = path.read_bytes()
+                digest = hashlib.sha256(original).hexdigest()
+                self.assertNotEqual(entry["sha256"], digest)
+                entry["sha256"] = digest
+                try:
+                    path.write_bytes(subprocess.check_output(
+                        ["git", "-C", str(ROOT), "show", f"{old['reviewed_revision']}:{name}"]))
+                    with self.assertRaisesRegex(ValueError, "source payload differs from reviewed catalog"):
+                        inventory.load_source(source, REGISTRY["catalogs"])
+                finally:
+                    path.write_bytes(original)
+                self.assertEqual(new, inventory.load_source(source, REGISTRY["catalogs"])[0])
+        self.assertEqual(expected, new)
+
+    def test_issue523_same_version_roundtrip(self):
+        self.assert_release_roundtrip(*REGISTRY["catalogs"][49:51], "0.50.0")
+
+    def test_issue523_receipt_failure_restores_tree(self):
+        old, new = REGISTRY["catalogs"][49:51]
+        self.assert_receipt_fault_restores_tree(
+            old["version"], old["reviewed_revision"], target_revision=new["reviewed_revision"])
+
     def test_issue518_source_guard_mapping(self):
         revision = "0b8196b4db972e77bbe338a3ee2981e67200d3e0"
         baseline = "31ae44a8ca2edece229f175d8cad1cb02dc9e348"

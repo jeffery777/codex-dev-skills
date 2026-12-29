@@ -1,5 +1,18 @@
 # 固定來源安裝與回復 / Fixed-source installation and recovery
 
+## Issue #523 的審查執行設定與維護恢復
+
+第 51 筆沿用 v0.50.0，固定來源為 `b38ee19ed7b5ae802cbf0842cfbb455eec2d663d`，
+`catalog.yaml` 的 SHA-256 為 `f452933ac98851bea051de4c7cb66bc0ccee5db3ec5cfe223ed165bec102cc3b`。
+相較第 50 筆，受管檔案僅更新 `scripts/review_execution.py`
+及 `policies/github-exact-head-enforcement-profile.md`。
+
+使用含第 51 筆映射的安裝器，以 `update --all --source <固定來源目錄>` 更新。
+回復時指定第 50 筆來源，再升級時指定第 51 筆。各步核對收據中的來源提交、
+清冊摘要及實際檔案。回復後舊執行器不能採計自訂配置的新格式執行紀錄。
+更新本機檔案不會改變主線信任來源或授予維護權限。請依
+[執行指南](exact-head-merge-gate-app.md) 核對生效版本，保留歷史收據。
+
 ## Issue #518 的共用核心來源核對
 
 第 50 筆沿用 v0.50.0，固定來源為 `0b8196b4db972e77bbe338a3ee2981e67200d3e0`，
