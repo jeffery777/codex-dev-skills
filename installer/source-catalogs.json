@@ -97830,9 +97830,9 @@
       }
     },
     {
-      "catalog_sha256": "c983379ad6edf6ccce7f76e0e212ae91f68a955017c49ff01d221b63e3190d50",
-      "reviewed_revision": "53fa5e41a13d4f45e6d9521d8aa1a903938717c5",
-      "version": "0.51.0",
+      "catalog_sha256": "f452933ac98851bea051de4c7cb66bc0ccee5db3ec5cfe223ed165bec102cc3b",
+      "reviewed_revision": "b38ee19ed7b5ae802cbf0842cfbb455eec2d663d",
+      "version": "0.50.0",
       "core": {
         "repository": "jeffery777/engineering-workflow-core",
         "revision": "0edcbad3d126cb8a7c0b64e9ad95283e2cca635e",
@@ -98405,7 +98405,7 @@
               "type": "file",
               "files": {
                 "": {
-                  "sha256": "e365a8432b2b78fe7c7fec6ce29cad24cd641e80f69728309a4107aa08712f2a",
+                  "sha256": "7ff5c1e91e9c48e67dd28a2ae3bcf9ee2e7debd0a1aea7b486644d4a5f363725",
                   "executable": false
                 }
               }
@@ -98621,7 +98621,7 @@
               "type": "file",
               "files": {
                 "": {
-                  "sha256": "377465558f42a25f4131c808c0b0c2ee45cc3a630e04339e5d82241887402e12",
+                  "sha256": "0d60ed4274d5e72a8dc12b9cff5259fb0a8284f877b2e813c6eda5b530467238",
                   "executable": false
                 }
               }
