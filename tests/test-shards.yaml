@@ -73,6 +73,7 @@ shards:
       - tests.test_loopctl
       - tests.test_platform_cli_contract
       - tests.test_controlled_decide
+      - tests.test_antigravity_decide
       - tests.test_task_coordination
       - tests.test_task_recovery
       - tests.test_task_graph
