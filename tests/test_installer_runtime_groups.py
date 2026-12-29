@@ -639,6 +639,171 @@ class RuntimeGroupInstallerTests(InstallerFixture):
             item.update(marketplaceSource=dict(sourceType="local", source=str(base)))
         return item, source, cached
 
+    def sibling(self, name="unrelated-tool", alias="alias-tool"):
+        root = self.home / ".agents/skills"
+        folder = root / name
+        folder.mkdir(parents=True)
+        skill = folder / "SKILL.md"
+        skill.write_text(f"---\nname: {name}\n---\n")
+        link = root / alias
+        link.symlink_to(name)
+        return link, skill
+
+    def test_sibling_identity_and_boundaries(self):
+        link, skill = self.sibling()
+        root = link.parent
+        with mock.patch.dict(os.environ, self.env, clear=True):
+            def inspect():
+                return inventory.check_skill_sources(root, [], [dict(kind="skills", relative="example")],
+                                                     installer=True)
+
+            valid = inspect()
+            self.assertNotEqual("none", valid)
+            for path in (root.parent, root, skill.parent, skill):
+                mode = stat.S_IMODE(path.stat().st_mode)
+                path.chmod(mode | 0o020)
+                with self.assertRaisesRegex(ValueError, "unsafe skill alias"):
+                    inspect()
+                path.chmod(mode)
+            for name in ("other", "docs-update", "Unrelated-Tool"):
+                skill.write_text(f"---\nname: {name}\n---\n")
+                with self.assertRaises(ValueError):
+                    inspect()
+            skill.write_text("---\nname: unrelated-tool\n---\n")
+            extra = skill.parent / "other"
+            extra.touch()
+            with self.assertRaises(ValueError):
+                inspect()
+            extra.rename(self.case / "saved")
+            skill.rename(self.case / "original")
+            skill.write_bytes((self.case / "original").read_bytes())
+            self.assertNotEqual(valid, inspect())
+            for path in (root / "docs-update", root / "example", root / "second", root / "Alias",
+                         self.home / ".codex/skills/another", root / "other/alias"):
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.symlink_to(skill.parent.name)
+                with self.assertRaises(ValueError):
+                    inspect()
+                path.unlink()
+            link.unlink()
+            self.assertEqual("none", inspect())
+            for target in ("missing", ".", "..", "./unrelated-tool", "unrelated-tool/", "UNRELATED-TOOL",
+                           "alias-tool", "../skills/unrelated-tool", str(skill.parent), "unrelated-tool/SKILL.md"):
+                link.symlink_to(target)
+                with self.assertRaises(ValueError):
+                    inspect()
+                link.unlink()
+            link.symlink_to("unrelated-tool")
+            (root / "chain").symlink_to(link.name)
+            with self.assertRaises(ValueError):
+                inspect()
+            (root / "chain").unlink()
+            os.link(skill, self.case / "hard")
+            with self.assertRaises(ValueError):
+                inspect()
+
+    def test_alias_add_remove_and_replace_invalidate_the_plan(self):
+        link, skill = self.sibling()
+        data = {"receipt": {"roots": self.roots}, "aliases": "none"}
+        items = [dict(kind="skills", relative="example")]
+        with mock.patch.dict(os.environ, self.env, clear=True):
+            with self.assertRaisesRegex(ValueError, "alias inventory changed"):
+                inventory.verify_sources(data, [], items)
+            data["aliases"] = inventory.check_skill_sources(link.parent, [], items, installer=True)
+            inventory.verify_sources(data, [], items)
+            link.rename(self.case / "held-link")
+            with self.assertRaisesRegex(ValueError, "alias inventory changed"):
+                inventory.verify_sources(data, [], items)
+            link.symlink_to(skill.parent.name)
+            with self.assertRaisesRegex(ValueError, "alias inventory changed"):
+                inventory.verify_sources(data, [], items)
+            link.unlink()
+            (self.case / "held-link").rename(link)
+            inventory.verify_sources(data, [], items)
+
+    def test_alias_avoids_all_catalog_names_even_when_group_not_selected(self):
+        link, skill = self.sibling(name="loop-engineering")
+        result = self.run_installer("install", "shared-review-gates")
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn("unresolved skill source alias", result.stderr)
+        self.assertEqual(skill.parent.name, os.readlink(link))
+        self.assertFalse(self.receipt.exists())
+
+    def test_alias_drift_preserves_user_data_and_restores_managed_state(self):
+        self.seed(CURRENT_VERSION, groups=["shared-review-gates"])
+        (self.state / "backups/v1").mkdir(mode=0o700, parents=True, exist_ok=True)
+        link, skill = self.sibling()
+        cli = pathlib.Path(self.env["CODEX_CLI"])
+        paths = (self.state, self.home / ".codex/templates", *[p for p in link.parent.iterdir()
+                                                              if p not in (link, skill.parent)])
+        for stage in (1, 3, 4, 5):
+            counter = self.case / f"counter-{stage}"
+            original = skill.read_bytes()
+            cli.write_text(f"""#!/bin/sh
+echo probe >> '{counter}'
+if [ "$(wc -l < '{counter}')" -eq {stage} ]; then
+    echo changed >> '{skill}'
+fi
+echo '{{"installed":[]}}'
+""")
+            before = tree_snapshot(*paths)
+            result = self.run_installer("uninstall", "shared-review-gates", "--yes")
+            self.assertNotEqual(0, result.returncode)
+            self.assertIn("alias inventory changed", result.stderr)
+            self.assertEqual(original + b"changed\n", skill.read_bytes())
+            self.assertEqual(skill.parent.name, os.readlink(link))
+            self.assertEqual(before, tree_snapshot(*paths))
+            self.assert_version(CURRENT_VERSION)
+
+    def test_sibling_cross_version_recovery_and_retry(self):
+        old = self.fixed_source("1291e6d5d9791e2a6ac551c1fe5784785d803a1e")
+        link, skill = self.sibling()
+        held = self.case / "held"
+        identity = (link.lstat().st_ino, skill.stat().st_ino, skill.read_bytes())
+
+        def check_original(path):
+            self.assertEqual(skill.parent.name, os.readlink(path))
+            self.assertEqual(identity, (path.lstat().st_ino, skill.stat().st_ino, skill.read_bytes()))
+            self.assertNotIn("alias-tool", self.receipt.read_text())
+
+        def apply(action, source, version):
+            result = self.run_installer(action, "--all", "--source", source)
+            self.assertEqual(0, result.returncode, result.stderr)
+            self.assert_version(version)
+            self.assertEqual(inventory.git(source, "rev-parse", "HEAD").decode().strip(),
+                             json.loads(self.receipt.read_text())["source"]["revision"])
+            check_original(link)
+
+        apply("install", old, "0.51.0")
+        for stage, start, end in ((2, link, held), (5, held, link)):
+            probe = self.case / f"probe-{stage}"
+            counter = self.case / f"counter-{stage}"
+            probe.write_text(f"""#!/bin/sh
+echo probe >> '{counter}'
+if [ "$(wc -l < '{counter}')" -eq {stage} ]; then
+    mv '{start}' '{end}' || exit 91
+fi
+echo '{{"installed":[]}}'
+""")
+            probe.chmod(0o700)
+            roots = (self.state, self.home / ".codex", *[p for p in link.parent.iterdir()
+                                                       if p not in (link, skill.parent)])
+            before = tree_snapshot(*roots)
+            result = self.run_installer("update", "--all", "--source", ROOT, overrides={"CODEX_CLI": str(probe)})
+            self.assertNotEqual(0, result.returncode)
+            self.assertIn("alias inventory changed", result.stderr)
+            self.assertEqual(before, tree_snapshot(*roots))
+            self.assert_version("0.51.0")
+            check_original(end)
+        apply("update", ROOT, CURRENT_VERSION)
+        apply("update", old, "0.51.0")
+        apply("update", ROOT, CURRENT_VERSION)
+        result = self.run_installer("uninstall", "--all", "--yes")
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual([], json.loads(self.receipt.read_text())["artifacts"])
+        self.assertEqual({link, skill.parent}, set(link.parent.iterdir()))
+        check_original(link)
+
     def test_verified_plugin_sources_and_unmanaged_descriptions(self):
         plugins = []
         for n in range(17):
@@ -659,12 +824,16 @@ class RuntimeGroupInstallerTests(InstallerFixture):
             inventory.check_plugins(raw.encode())
         pathlib.Path(self.env["CODEX_CLI"]).write_text("#!/bin/sh\necho '" + raw + "'\n")
         roots = [self.home / p for p in (".codex/skills", ".codex/.tmp", ".codex/plugins", ".cache")]
+        link, target = self.sibling()
+        roots.extend([link, target.parent])
         before = tree_snapshot(*roots)
         for action, flags in (("install", []), ("update", ["--force"]), ("uninstall", ["--yes"])):
             result = self.run_installer(action, "shared-review-gates", *flags)
             self.assertEqual(0, result.returncode, result.stderr)
             self.assertEqual(action != "uninstall", (self.home / ".agents/skills/closure-triage").exists())
             self.assertEqual(before, tree_snapshot(*roots))
+            self.assertEqual(target.parent.name, os.readlink(link))
+            self.assertNotIn("alias-tool", self.receipt.read_text())
 
     def test_plugin_evidence_must_be_complete_and_consistent(self):
         item, source, cache = self.plugin_pair()

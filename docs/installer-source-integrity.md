@@ -430,8 +430,17 @@ Codex profile 的 `codex plugin list --json` 核對 `installed` 陣列。
 到首個 Git 根、家目錄或檔案系統根為止。套用前及寫入後再查磁碟。
 即使目錄名不同，其他 `SKILL.md` 宣告同名也會阻擋移除，避免舊版重新生效。
 名稱須為單行。`description` 可用明確空格縮排的 `>` 或 `|`（可附 `+` 或 `-`），
-或單行 JSON 相容的雙引號字串。其餘欄位只接受有限語法。無法識別的格式、連結或超過 4096 個目錄
+或單行 JSON 相容的雙引號字串。其餘欄位只接受有限語法。無法識別的格式、下列範圍外的連結或超過 4096 個目錄
 都會阻擋。請保留原件及收據，逐項核對衝突路徑和版本，另經授權處理後再試。
+
+只有檔案安裝器可保留實體 `~/.agents/skills` 下最多 64 個直屬別名（根目錄最多 10000 項），例如
+`alias-tool -> unrelated-tool`。連結文字只能是同層實體目錄的精確名稱，兩個名稱
+都須符合 `[a-z0-9][a-z0-9_-]{0,63}`，不得與任何已審清冊的受管名稱重疊。
+每個目標只允許一個別名，且只能含一份單一連結的普通 `SKILL.md`，宣告名稱與目錄相同。
+從家目錄到檔案都須由本人持有，實體目錄與檔案不得開放群組或其他使用者寫入。
+安裝器從實體路徑讀取，於規劃、鎖定、套用前、寫入後及收據核對時比較別名、檔案身分及內容。
+變動即停止，已套用的受管項目依交易規則回復。別名和目標不納入收據，不改動也不執行。
+這不保證兩次檢查間無變動，也不認證第三方技能的路由。受控 `decide` 仍拒絕這類連結。
 
 檢查範圍不含其他工作區、管理員來源或介面快取。安裝器無法鎖定外部寫入者。
 在新工作階段分別核對探索、顯示、實際載入和執行，證據不全時暫停相依放行。
@@ -561,9 +570,21 @@ through the first Git, home or filesystem root. Disk checks repeat before apply
 and after writing. A second declaration even under a different folder blocks
 removal to prevent an older skill resurfacing. Keep names on one line. A `description` may use
 space-indented `>` or `|` blocks with optional `+` or `-`, or a single-line JSON-compatible
-double-quoted string. Other fields retain restricted syntax. Unknown formats, links or more than 4096
+double-quoted string. Other fields retain restricted syntax. Unknown formats, links outside the exception below or more than 4096
 directories block changes. Preserve originals and receipts. Inspect conflicting
 paths and versions and obtain authorization before remediation.
+
+Only the filesystem installer tolerates up to 64 direct aliases in the physical
+`~/.agents/skills` directory (at most 10000 root entries). The raw link must name a physical sibling exactly.
+Each name must match `[a-z0-9][a-z0-9_-]{0,63}` and avoid every reviewed catalog's
+managed names. Allow one alias per target. The target must contain only a regular,
+single-link `SKILL.md` declaring its exact directory name. Require user ownership
+from home through file and reject group or other writes on directories and files.
+Read the physical sibling directly. Compare the mapping, identities and contents
+at planning, locked planning, before apply, after apply and at receipt verification.
+Stop on drift and roll back managed changes under the transaction rules. Do not
+adopt, change or run the alias or its target. This cannot detect all changes between
+checks or certify third-party routing. Controlled `decide` still rejects these links.
 
 Other workspaces, administrator sources and UI caches remain outside this check.
 External writers can still race it. Verify discovery, display, loading and execution

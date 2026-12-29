@@ -71,6 +71,14 @@ class Controlled(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "duplicate skill"):
             self.managed()
 
+    def test_installer_sibling_exception_does_not_qualify_for_controlled_use(self):
+        other = self.skills / "unrelated-tool"
+        other.mkdir()
+        (other / "SKILL.md").write_text("---\nname: unrelated-tool\n---\n")
+        (self.skills / "alias-tool").symlink_to(other.name)
+        with self.assertRaisesRegex(ValueError, "unresolved skill source alias"):
+            self.managed()
+
     def test_alias_and_template(self):
         alias = self.work / ".agents/skills/other"
         shutil.copytree(self.skills / "docs-update", alias)
