@@ -852,6 +852,165 @@ exec "''' + real + '''" "$@"
                 self.assertEqual(entry["catalog_sha256"], receipt["source"]["catalog_sha256"])
                 inventory.check_payload(receipt["artifacts"], self.roots)
 
+    def test_issue534_security_defaults_mapping(self):
+        revision = "a0e4dada40ccd7b3d12b3d7c0783dca7d6250820"
+        prior = json.loads(subprocess.check_output(
+            ["git", "-C", str(ROOT), "show", f"{revision}:installer/source-catalogs.json"]))
+        self.assertEqual(52, len(prior["catalogs"]))
+        self.assertEqual(prior["catalogs"], REGISTRY["catalogs"][:52])
+        old, new = REGISTRY["catalogs"][51:53]
+        source = self.fixed_source(revision)
+        digest = hashlib.sha256((source / "catalog.yaml").read_bytes()).hexdigest()
+        self.assertNotIn(digest, {e["catalog_sha256"] for e in prior["catalogs"]})
+        section = (ROOT / "docs/installer-source-integrity.md").read_text().split("## Issue #534 ", 1)[1].split("\n## ", 1)[0]
+        self.assertIn(revision, section)
+        self.assertIn(digest, section)
+        expected = json.loads(json.dumps(old))
+        expected.update(reviewed_revision=revision, catalog_sha256=digest)
+        changes = {
+            "agent-profiles/loop_v2a_security_reviewer.toml": 2,
+            "agent-profiles/loop_v2a_astra_security_reviewer.toml": 1,
+            "policies/model-selection-policy.md": 1,
+            "skills/loop-engineering/references/agent-profile-registry.json": 1,
+            "skills/loop-engineering/references/agent-routing.md": 1,
+        }
+        for group in expected["groups"].values():
+            for item in group["artifacts"]:
+                for relative, record in item["files"].items():
+                    path = str(Path(item["source"]) / relative)
+                    if path in changes:
+                        actual = hashlib.sha256((source / path).read_bytes()).hexdigest()
+                        self.assertNotEqual(record["sha256"], actual)
+                        record["sha256"] = actual
+                        changes[path] -= 1
+        self.assertFalse(any(changes.values()), changes)
+        self.assertEqual(expected, new)
+        self.assertEqual(new, inventory.load_source(source, REGISTRY["catalogs"])[0])
+
+    def test_issue534_security_profiles_roundtrip(self):
+        self.assert_profile_roundtrip(*REGISTRY["catalogs"][51:53], {
+            "loop_v2a_security_reviewer.toml", "loop_v2a_astra_security_reviewer.toml",
+        })
+
+    def test_issue534_same_version_roundtrip(self):
+        self.assert_release_roundtrip(*REGISTRY["catalogs"][51:53], "0.51.0")
+
+    def test_issue534_receipt_failure_restores_tree(self):
+        old, new = REGISTRY["catalogs"][51:53]
+        self.assert_receipt_fault_restores_tree(
+            old["version"], old["reviewed_revision"], target_revision=new["reviewed_revision"])
+
+    def test_v0511_mapping_preserves_reviewed_payload(self):
+        revision = "2e6f073c361afebaedb95286f663dda772bf8434"
+        prior = json.loads(subprocess.check_output(
+            ["git", "-C", str(ROOT), "show", f"{revision}:installer/source-catalogs.json"]))
+        self.assertEqual(53, len(prior["catalogs"]))
+        self.assertEqual(prior["catalogs"], REGISTRY["catalogs"][:53])
+        old, new = REGISTRY["catalogs"][52:54]
+        self.assertEqual("0.51.0", old["version"])
+        self.assertEqual(6, len(old["groups"]))
+        self.assertEqual(dict(old, reviewed_revision=revision, version="0.51.1",
+                              catalog_sha256="bd36bd17a7ef1bc3c73e2e22444790264d580504bd25e14ef43ec8d1b3f35bdf"), new)
+        section = (ROOT / "docs/installer-source-integrity.md").read_text().split("## Issue #536 ", 1)[1].split("\n## ", 1)[0]
+        self.assertIn(revision, section)
+        self.assertIn(new["catalog_sha256"], section)
+        selected, identity = inventory.load_source(self.fixed_source(revision), REGISTRY["catalogs"])
+        self.assertEqual(new, selected)
+        self.assertEqual(revision, identity["revision"])
+
+    def test_v0511_roundtrip_from_v0500_release(self):
+        self.assert_release_roundtrip(REGISTRY["catalogs"][45], REGISTRY["catalogs"][53], "0.50.0")
+
+    def test_v0511_roundtrip_from_v0510_release(self):
+        self.assert_release_roundtrip(REGISTRY["catalogs"][51], REGISTRY["catalogs"][53], "0.51.0")
+
+    def test_v0511_roundtrip_from_security_defaults(self):
+        self.assert_release_roundtrip(*REGISTRY["catalogs"][52:54], "0.51.0")
+
+    def test_v0511_receipt_failure_restores_v0510(self):
+        old, new = (REGISTRY["catalogs"][i] for i in (51, 53))
+        self.assert_receipt_fault_restores_tree(
+            old["version"], old["reviewed_revision"], target_revision=new["reviewed_revision"])
+
+    def test_v0510_mapping_preserves_reviewed_payload(self):
+        revision = "1291e6d5d9791e2a6ac551c1fe5784785d803a1e"
+        prior = json.loads(subprocess.check_output(
+            ["git", "-C", str(ROOT), "show", f"{revision}:installer/source-catalogs.json"]))
+        self.assertEqual(51, len(prior["catalogs"]))
+        self.assertEqual(prior["catalogs"], REGISTRY["catalogs"][:51])
+        old, new = REGISTRY["catalogs"][50:52]
+        self.assertEqual("0.50.0", old["version"])
+        self.assertEqual(6, len(old["groups"]))
+        self.assertEqual(dict(old, reviewed_revision=revision, version="0.51.0",
+                              catalog_sha256="5d762cf3b42ab32afe0fdae0360c18872ba89fbc08c8425d016fb3bdef9f1144"), new)
+        section = (ROOT / "docs/installer-source-integrity.md").read_text().split("## Issue #529 ", 1)[1].split("\n## ", 1)[0]
+        self.assertIn(revision, section)
+        self.assertIn(new["catalog_sha256"], section)
+        source = self.fixed_source(revision)
+        selected, identity = inventory.load_source(source, REGISTRY["catalogs"])
+        self.assertEqual(new, selected)
+        self.assertEqual(revision, identity["revision"])
+
+        # The superseded PR head is reachable but its unpublished catalog is not approved.
+        subprocess.run(["git", "-C", str(source), "checkout", "--quiet", "--detach",
+                        "f07eae127cd74bb484387c2af746acbed6934ac6"], check=True, capture_output=True)
+        with self.assertRaisesRegex(ValueError, "unsupported source catalog"):
+            inventory.load_source(source, REGISTRY["catalogs"])
+
+    def test_v0510_roundtrip_from_v0500_release(self):
+        self.assert_release_roundtrip(REGISTRY["catalogs"][45], REGISTRY["catalogs"][51], "0.50.0")
+
+    def test_v0510_roundtrip_from_review_execution(self):
+        self.assert_release_roundtrip(*REGISTRY["catalogs"][50:52], "0.50.0")
+
+    def test_v0510_receipt_failure_restores_v0500(self):
+        old, new = (REGISTRY["catalogs"][i] for i in (45, 51))
+        self.assert_receipt_fault_restores_tree(
+            old["version"], old["reviewed_revision"], target_revision=new["reviewed_revision"])
+
+    def test_issue523_review_execution_mapping(self):
+        revision = "b38ee19ed7b5ae802cbf0842cfbb455eec2d663d"
+        prior = json.loads(subprocess.check_output(
+            ["git", "-C", str(ROOT), "show", f"{revision}:installer/source-catalogs.json"]))
+        self.assertEqual(50, len(prior["catalogs"]))
+        self.assertEqual(prior["catalogs"], REGISTRY["catalogs"][:50])
+        old, new = REGISTRY["catalogs"][49:51]
+        section = (ROOT / "docs/installer-source-integrity.md").read_text().split("## Issue #523 ", 1)[1].split("\n## ", 1)[0]
+        self.assertIn(revision, section)
+        self.assertIn(new["catalog_sha256"], section)
+        source = self.fixed_source(revision)
+        self.assertEqual(new, inventory.load_source(source, REGISTRY["catalogs"])[0])
+        expected = json.loads(json.dumps(old))
+        expected.update(reviewed_revision=revision, catalog_sha256=hashlib.sha256(
+            (source / "catalog.yaml").read_bytes()).hexdigest())
+        for name in ("scripts/review_execution.py", "policies/github-exact-head-enforcement-profile.md"):
+            with self.subTest(name=name):
+                self.assertIn(name, section)
+                entry, = (a["files"][""] for g in expected["groups"].values()
+                          for a in g["artifacts"] if a["source"] == name)
+                path = source / name
+                original = path.read_bytes()
+                digest = hashlib.sha256(original).hexdigest()
+                self.assertNotEqual(entry["sha256"], digest)
+                entry["sha256"] = digest
+                try:
+                    path.write_bytes(subprocess.check_output(
+                        ["git", "-C", str(ROOT), "show", f"{old['reviewed_revision']}:{name}"]))
+                    with self.assertRaisesRegex(ValueError, "source payload differs from reviewed catalog"):
+                        inventory.load_source(source, REGISTRY["catalogs"])
+                finally:
+                    path.write_bytes(original)
+                self.assertEqual(new, inventory.load_source(source, REGISTRY["catalogs"])[0])
+        self.assertEqual(expected, new)
+
+    def test_issue523_same_version_roundtrip(self):
+        self.assert_release_roundtrip(*REGISTRY["catalogs"][49:51], "0.50.0")
+
+    def test_issue523_receipt_failure_restores_tree(self):
+        old, new = REGISTRY["catalogs"][49:51]
+        self.assert_receipt_fault_restores_tree(
+            old["version"], old["reviewed_revision"], target_revision=new["reviewed_revision"])
+
     def test_issue518_source_guard_mapping(self):
         revision = "0b8196b4db972e77bbe338a3ee2981e67200d3e0"
         baseline = "31ae44a8ca2edece229f175d8cad1cb02dc9e348"

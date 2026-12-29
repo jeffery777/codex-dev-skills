@@ -23,6 +23,8 @@ shards:
       - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_issue510_template_mapping
       - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_issue512_report_binding_mapping
       - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_issue518_source_guard_mapping
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_issue523_review_execution_mapping
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_issue534_security_defaults_mapping
       - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_manual_retro_mapping_preserves_thirteen_catalogs_and_real_identity
       - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_same_version_catalog_change_requires_all_in_both_directions
       - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_v040_diagnostics_to_current_roundtrip_preserves_payload_core_profiles_and_unmanaged
@@ -35,6 +37,8 @@ shards:
       - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_v0480_roundtrip_from_v0470
       - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_v0490_roundtrip_from_v0480
       - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_v0500_roundtrip_from_v0490
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_v0510_mapping_preserves_reviewed_payload
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_v0511_mapping_preserves_reviewed_payload
       - tests.test_eval_context_continuity
       - tests.test_eval_agent_routing
       - tests.test_memory_governance_core
@@ -100,6 +104,8 @@ shards:
       - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_issue510_same_version_roundtrip
       - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_issue512_same_version_roundtrip
       - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_issue518_same_version_roundtrip
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_issue523_same_version_roundtrip
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_issue534_same_version_roundtrip
       - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_preexisting_unowned_empty_core_root_is_preserved
       - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_v039_manual_retro_to_v040_roundtrip_preserves_core_and_profiles
       - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_v040_bridge_roundtrip_requires_all_and_preserves_core_and_profiles
@@ -112,6 +118,11 @@ shards:
       - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_v0480_evidence_graph_and_source
       - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_v0490_coordination_and_source
       - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_v0500_recovery_and_source
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_v0510_roundtrip_from_review_execution
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_v0510_roundtrip_from_v0500_release
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_v0511_roundtrip_from_security_defaults
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_v0511_roundtrip_from_v0500_release
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_v0511_roundtrip_from_v0510_release
       - tests.test_eval_memory_operation
       - tests.test_memory_m0_contract_docs
       - tests.test_memoryctl
@@ -134,6 +145,7 @@ shards:
       - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_astra_opt_in_profiles_upgrade_and_restore_exact_tree
       - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_duplicate_catalog_digests_cannot_select_a_source_by_order
       - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_extra_bytecode_is_rejected_with_clean_source_guidance
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_issue534_security_profiles_roundtrip
       - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_planning_mapping_and_same_version_roundtrip
       - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_receipt_parser_rejects_duplicate_and_path_traversal_without_writes
       - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_role_defaults_upgrade_and_restore_exact_tree
@@ -239,11 +251,15 @@ shards:
       - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_issue510_receipt_failure_restores_tree
       - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_issue512_receipt_failure_restores_tree
       - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_issue518_receipt_failure_restores_tree
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_issue523_receipt_failure_restores_tree
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_issue534_receipt_failure_restores_tree
       - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_superseded_v0412_payload_is_rejected_despite_identical_catalog
       - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_traceability_mapping_preserves_previous_catalogs_and_real_identity
       - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_v040_integrated_to_current_receipt_fault_restores_exact_tree
       - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_v0420_mapping_preserves_twenty_seven_catalogs_and_real_payload
       - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_v0450_receipt_failure_restores_v0440
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_v0510_receipt_failure_restores_v0500
+      - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_v0511_receipt_failure_restores_v0510
       - tests.test_installer_source_integrity.SourceIntegrityInstallerTests.test_verified_identity_drift_during_state_probe_is_preserved
       - tests.test_eval_loop_engineering
       - tests.test_eval_memory_sqlite

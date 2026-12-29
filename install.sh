@@ -20,7 +20,7 @@ DEFAULT_CODEX_CUSTOM_AGENTS_DIR="$HOME/.codex/agents"
 CODEX_DEV_SKILLS_TARGET="${CODEX_DEV_SKILLS_TARGET:-agents}"
 CODEX_TEMPLATES_DIR="${CODEX_TEMPLATES_DIR:-$DEFAULT_CODEX_TEMPLATES_DIR}"
 CODEX_CUSTOM_AGENTS_DIR="${CODEX_CUSTOM_AGENTS_DIR:-$DEFAULT_CODEX_CUSTOM_AGENTS_DIR}"
-VERSION="0.50.0"
+VERSION="0.51.1"
 SOURCE_DIR="$ROOT_DIR"
 PREVIOUS_SOURCE_DIR=""
 MANAGED_PLAN=""
@@ -90,9 +90,10 @@ Custom CODEX_SKILLS_DIR / CODEX_TEMPLATES_DIR / CODEX_CUSTOM_AGENTS_DIR values r
 Existing installs are never moved or removed automatically.
 If the same skill exists in both standard discovery paths, resolve the duplicate
 or use CODEX_DEV_SKILLS_TARGET=legacy to maintain an existing legacy install.
-Managed skill installation, update and removal require a readable empty
-`codex plugin list --json` installed array for this profile. Other plugins
-lack verified skill inventories. Preserve conflicting sources for inspection.
+Managed skill installation, update and removal require a readable
+`codex plugin list --json` installed array for this profile. Local plugins
+require verifiable sources and installed caches without skill conflicts.
+Preserve conflicting sources for inspection.
 Status reports direct directory matches only and cannot prove uniqueness.
 The codex-agent-profiles group is never installed by --all or codex-dev-skills.
 Install/update accept --source. Legacy metadata-only receipts cannot prove
@@ -277,15 +278,20 @@ resolve_codex_cli() {
 }
 
 preflight_plugin_distribution_collision() {
-  local codex_cli
+  local codex_cli snapshot
   codex_cli="$(resolve_codex_cli)" || {
     warn "Cannot verify plugin inventory. Select a supported Codex CLI with CODEX_CLI."
     return 1
   }
-  if ! "$codex_cli" plugin list --json 2>/dev/null | python3 "$ROOT_DIR/scripts/installer-inventory.py" plugins; then
+  if ! snapshot="$("$codex_cli" plugin list --json 2>/dev/null | python3 "$ROOT_DIR/scripts/installer-inventory.py" plugins)"; then
     warn "Cannot establish a unique skill distribution. Check the active Codex plugin list."
     return 1
   fi
+  if [[ ! "$snapshot" =~ ^[0-9a-f]{64}$ || ( -n "$PLUGIN_SNAPSHOT" && "$PLUGIN_SNAPSHOT" != "$snapshot" ) ]]; then
+    warn "Plugin skill inventory changed during transaction. Preserve sources and inspect."
+    return 1
+  fi
+  PLUGIN_SNAPSHOT="$snapshot"
 }
 
 report_cross_root_skill_collisions() {
@@ -2318,7 +2324,7 @@ discard_verified_transaction_originals() {
 }
 
 prepare_managed_plan() {
-  local action="$1" requested="$2" groups
+  local action="$1" requested="$2" groups aliases
   MANAGED_ACTION="$action"
   if [[ "$action" == "uninstall" ]]; then
     groups="$(selected_uninstall_groups "$requested")" || return 1
@@ -2347,6 +2353,7 @@ print(int(any(i["kind"] == "agent_profiles" for i in plan["puts"] + plan["retire
 from pathlib import Path
 ids = plan["receipt_identities"]
 print(int(plan["check_sources"]))
+print(plan["aliases"])
 print(ids[sys.argv[1]])
 print(ids[sys.argv[2]])
 # The first pass discovers whether to initialize the profile target.
@@ -2361,10 +2368,16 @@ print(ids[str(Path(sys.argv[3]))] if needs_profile and sys.argv[4] == "1" else "
     IFS= read -r MANAGED_CORE &&
     IFS= read -r MANAGED_PROFILES &&
     IFS= read -r MANAGED_SKILLS &&
+    IFS= read -r aliases &&
     IFS= read -r MANAGED_HISTORY_ID &&
     IFS= read -r MANAGED_INVENTORY_ID &&
     IFS= read -r MANAGED_PROFILE_ID
   } <<< "$summary" || return 1
+  if [[ -z "$aliases" || ( -n "$ALIAS_SNAPSHOT" && "$aliases" != "$ALIAS_SNAPSHOT" ) ]]; then
+    warn "Skill alias inventory changed during planning"
+    return 1
+  fi
+  ALIAS_SNAPSHOT="$aliases"
   verify_plugin_sources
 }
 
@@ -2374,6 +2387,7 @@ verify_plugin_sources() {
 
 run_managed_transaction() {
   local action="$1" requested="$2" status=0
+  local PLUGIN_SNAPSHOT="" ALIAS_SNAPSHOT=""
   local MANAGED_SOURCE MANAGED_CORE MANAGED_SKILLS MANAGED_PROFILES MANAGED_HISTORY_ID MANAGED_INVENTORY_ID MANAGED_PROFILE_ID
   prepare_managed_plan "$action" "$requested" || return 1
   info "Selected fixed source and included Core: $MANAGED_SOURCE"

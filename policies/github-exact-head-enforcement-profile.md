@@ -151,7 +151,10 @@ run, or a recognized pending/non-success upstream result is a known blocking
 prerequisite. Only after publishing an App `failure` and confirming its complete
 identity/content and native-latest selection may the controller exit zero with
 an explicit blocked diagnostic. This is not readiness success and produces no
-v3 success envelope. An irrelevant comment remains a no-op.
+v3 success envelope. The reusable collector can ignore an irrelevant
+comment when called directly. The hosted wrapper reconciles current evidence
+for every routed PR comment, including an ordinary comment that replaced a
+pending receipt event.
 
 Malformed/unknown upstream states, invalid receipts, drift, API/schema errors,
 App identity conflicts, and publication/readback faults remain nonzero even
@@ -182,6 +185,18 @@ and protect the App; run a canary; read back the App integration ID; update the
 ruleset while disabled; prove documented drift cases fail closed; then activate
 only the reviewed enforcement field and verify a fresh pull-request merge box.
 Do not require the readiness check before the canary identifies its App.
+
+## Maintenance recovery
+
+In this repository, the Owner may consider a demonstrated qualification
+failure that blocks its own repair under the maintenance recovery procedure
+in the source guide `docs/exact-head-merge-gate-app.md`. Require an effective
+decision outside the candidate, independent read-only deep and security
+reviews, complete scan and candidate evidence, successful upstream CI and
+separate approval of the bounded window and verified restoration plan.
+The candidate cannot approve itself. An exception never establishes
+`VERIFIED` or a successful v3 check. Preserve all other protections, restore
+immediately and verify enforcement with a fresh ordinary canary.
 
 ## Authority Boundary
 

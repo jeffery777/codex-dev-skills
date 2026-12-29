@@ -301,14 +301,24 @@ availability has been verified in that environment.
 Issue #444 selects the baseline by role. Luna low handles mechanical reading
 and Luna high handles exploration. GPT-6.1 Sol medium handles balanced work,
 with high for senior work. Routine review uses GPT-6.2 Sol high. GPT-6.3 Astra high handles
-advanced work. Deep review, security review and exceptional research use
+advanced work. Deep review and exceptional research use
 GPT-6.3 Astra xhigh. See the
 [paired observations](https://github.com/jeffery777/codex-dev-skills/blob/main/docs/plans/issue-444-role-defaults.md)
 for scope and limits. These are maintainer defaults, not universal quality
 or cost rankings.
 
-The three `loop_v2a_astra_*` profiles remain distinct opt-in candidates at
-GPT-6.3 Astra xhigh. Matching model names do not transfer qualifications
+For security review, #534 recommends GPT-6.1 Sol high (`gpt-6.1-sol`) for both
+the baseline and the opt-in candidate. The maintainer selected this setting
+after bounded read-only CLI reviews. Those runs do not establish general
+quality parity, cost savings or candidate eligibility. Use GPT-6 Astra
+(`gpt-6-astra`) only when the task requires it and the platform permits it.
+Record the reason and verify capability, authority, effective read-only access,
+independence and actual execution. Never change models to evade a denial.
+The recommendation does not restrict the configurable review contract or
+authorize an official scan.
+
+The three `loop_v2a_astra_*` profiles remain distinct opt-in candidates.
+Only the advanced and deep candidates default to GPT-6.3 Astra xhigh. Matching model names do not transfer qualifications
 between profiles. If a candidate is ineligible, check the actual baseline
 profile and its effort. If the model itself is unavailable, another role
 using that model cannot provide a fallback. Retain the existing tier,
@@ -317,8 +327,8 @@ sandbox, authority and human-gate rules.
 Candidate roles remain opt-in evaluation targets, including when a candidate
 and baseline have the same model/effort. Compare representative same-scope work
 and a supported lower-effort setting before qualifying each class/tier and exact
-profile independently. Previous medium/high profile qualifications do not cover
-the new xhigh bytes; max/ultra are not defaults.
+profile independently. Previous qualifications do not cover changed profile bytes.
+Max and ultra are not defaults.
 
 Version 2 may select a candidate only for its canonical baseline role, after
 current caller facts explicitly enable its exact profile digest and reference

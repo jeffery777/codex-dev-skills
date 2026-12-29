@@ -98,6 +98,23 @@ class ExactHeadMergeReviewContractDocsTests(unittest.TestCase):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, profile)
 
+        guide = " ".join(read("docs/exact-head-merge-gate-app.md").split())
+        for phrase in (
+            "Verify the actual model when required by the platform or applicable policy",
+            "Stop if applicability is unclear",
+            "recorded Owner decision outside the candidate",
+            "independently of the repair PR before using any revised criterion",
+            "actual selection and qualification evidence, independent review procedure",
+            "complete original, proposed and restoration ruleset payloads",
+            "successful recovery rehearsal before opening the window",
+            "technical read-only access, separate deep and security reviews",
+            "separate Owner approval of the exact maintenance window",
+            "Restore immediately after one attempt, even if the outcome is unknown",
+        ):
+            self.assertIn(phrase, guide)
+        self.assertIn("An exception never establishes `VERIFIED`", profile)
+        self.assertIn("The hosted wrapper reconciles current evidence", profile)
+
     def test_all_merge_readiness_consumers_require_exact_head_contract(self) -> None:
         consumers = (
             "skills/merge-review/SKILL.md",

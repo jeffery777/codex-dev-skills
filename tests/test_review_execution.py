@@ -411,9 +411,82 @@ class ProducerTests(unittest.TestCase):
         with self.assertRaisesRegex(execution.EvidenceError, "not current history"):
             execution.validate_bundle(stale, receipt)
 
+    def test_configured_roles_use_trusted_instructions_and_live_settings(self):
+        for role, change in (("merge-review", dict(model="fixture-next")),
+                             ("merge-review-deep", dict(effort="medium")),
+                             ("security-review", dict(model="fixture-new", effort="high"))):
+            with self.subTest(role=role):
+                profile = execution.default_profile(role)
+                self.request.update(role=role, task=role, model=profile["model"], effort=profile["effort"])
+                self.request.update(change)
+                preview = execution.execute(self.state, self.request, preview=True)
+                self.assertFalse((self.state / role).exists())
+                row = execution.execute(self.state, self.request, confirmation=preview["confirmation"])
+                self.assertEqual(profile, row["qualification"])
+                self.assertEqual(execution.CONFIGURED, row["contract"])
+                self.assertEqual(row, execution.recheck(self.state, role))
+                for key, value in change.items():
+                    self.assertEqual(value, row[key])
+                self.assertEqual("read-only", row["runtime"]["sandbox"])
+                self.assertEqual("never", row["runtime"]["approval"])
+
+    def test_preview_is_not_authority_for_changed_inputs(self):
+        self.request.update(model="fixture-next")
+        token = execution.execute(self.state, self.request, preview=True)["confirmation"]
+        for values in (dict(role="security-review"), dict(task="other"), dict(pr_number=174),
+                       dict(version="1.0.0"), dict(model="other"), dict(effort="low")):
+            with self.subTest(values=values), self.assertRaisesRegex(execution.EvidenceError, "confirmation mismatch"):
+                execution.execute(self.state, dict(self.request, **values), confirmation=token)
+        self.brief.write_text("changed")
+        with self.assertRaisesRegex(execution.EvidenceError, "confirmation mismatch"):
+            execution.execute(self.state, self.request, confirmation=token)
+        self.assertFalse(list(self.state.iterdir()))
+
+    def test_selection_replay_or_downgrade_fails_on_resume(self):
+        self.request.update(model="fixture-next")
+        token = execution.execute(self.state, self.request, preview=True)["confirmation"]
+        first = execution.execute(self.state, self.request, confirmation=token)
+        with self.assertRaisesRegex(execution.EvidenceError, "reused nonce"):
+            execution.execute(self.state, self.request, resume=True, confirmation=token)
+        fresh = execution.execute(self.state, self.request, resume=True, preview=True)["confirmation"]
+        second = execution.execute(self.state, self.request, resume=True, confirmation=fresh)
+        self.assertEqual(second, execution.recheck(self.state, "merge"))
+        self.assertEqual(first["runtime"]["execution_digest"], second["runtime"]["execution_digest"])
+        self.assertNotEqual(first["confirmed_selection"], second["confirmed_selection"])
+        for change in (dict(confirmed_selection=first["confirmed_selection"]),
+                       dict(prior_digest="5"*64), dict(generation=3), dict(nonce="f"*32),
+                       dict(model="unknown"), dict(pre_digest="7"*64, post_digest="7"*64)):
+            row = dict(second, **change)
+            row.pop("result_digest")
+            row["result_digest"] = execution.seal(row)
+            with self.subTest(change=change), self.assertRaisesRegex(execution.EvidenceError, "confirmation mismatch"):
+                execution.validate_row(row, historical=True)
+        row = dict(second, contract=execution.CONTRACT)
+        del row["confirmed_selection"]
+        with self.assertRaisesRegex(execution.EvidenceError, "selection contract mismatch"):
+            execution.validate_row(row)
+
+    def test_non_default_cannot_relax_role_or_fallback(self):
+        for value in (None, "", "--help", "a\nmodel: b", "a b", ["m"]):
+            with self.subTest(value=value), self.assertRaisesRegex(execution.EvidenceError, "model identifier"):
+                execution.execute(self.state, dict(self.request, model=value), preview=True)
+        with self.assertRaisesRegex(execution.EvidenceError, "cannot perform"):
+            execution.execute(self.state, dict(self.request, role="security-diff-scan"), preview=True)
+        self.request.update(model="fixture-next")
+        token = execution.execute(self.state, self.request, preview=True)["confirmation"]
+        profile = dict(execution.default_profile(self.request["role"]), profile_digest="7"*64)
+        with mock.patch.object(execution, "default_profile", return_value=profile):
+            with self.assertRaisesRegex(execution.EvidenceError, "profile drift"):
+                execution.execute(self.state, self.request, confirmation=token)
+        with mock.patch.dict(os.environ, {"TEST_WRONG_MODEL": "1"}):
+            with self.assertRaisesRegex(execution.EvidenceError, "runtime readback mismatch"):
+                execution.execute(self.state, self.request, confirmation=token)
+        with self.assertRaisesRegex(execution.EvidenceError, "not completed"):
+            execution.recheck(self.state, "merge")
+
     def test_qualification_and_incomplete_result_cannot_count(self):
         self.request["effort"] = "low"
-        with self.assertRaisesRegex(execution.EvidenceError, "not qualified default"):
+        with self.assertRaisesRegex(execution.EvidenceError, "require independent confirmation"):
             self.run_review()
         self.request["effort"] = execution.default_profile(self.request["role"])["effort"]
         with mock.patch.dict(os.environ, {"TEST_STATUS": "INCOMPLETE"}):

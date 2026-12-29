@@ -102,7 +102,7 @@ class AgentProfileValidationTests(unittest.TestCase):
             {
                 "loop_v2a_astra_advanced_worker": ("loop_v2a_advanced_worker", "gpt-6.3-astra", "xhigh"),
                 "loop_v2a_astra_deep_reviewer": ("loop_v2a_deep_reviewer", "gpt-6.3-astra", "xhigh"),
-                "loop_v2a_astra_security_reviewer": ("loop_v2a_security_reviewer", "gpt-6.3-astra", "xhigh"),
+                "loop_v2a_astra_security_reviewer": ("loop_v2a_security_reviewer", "gpt-6.1-sol", "high"),
             },
             candidates,
         )
@@ -137,15 +137,15 @@ class AgentProfileValidationTests(unittest.TestCase):
                 evidence["profile_sha256"] = entries[name]["profile_sha256"]
                 self.assertTrue(VALIDATOR.candidate_enabled(entries[name], facts))
 
-    def test_astra_profile_bytes_remain_frozen(self) -> None:
+    def test_reviewed_profile_bytes_remain_frozen(self) -> None:
         expected = {
             "loop_v2a_advanced_worker.toml": "4fffa8895a0028c76442eb92b93eb270f1a1ce81d9e58c76bee2f99c587b2106",
             "loop_v2a_deep_reviewer.toml": "e5e192de422d411340a91f57e236ee2f2250888c90dbb5b21d17502c15f5be25",
             "loop_v2a_exceptional_researcher.toml": "f8e6ff1b63f80279296e4ff73059c50735a17fc5b5f22baa69ae6b417d76e22a",
-            "loop_v2a_security_reviewer.toml": "c8c79a6b3158a79b65be6a92b7acc35c575932fec6e7ab96ba63a8966b0cb1bd",
+            "loop_v2a_security_reviewer.toml": "90ca601cfe8304ca8b3d6321215f8f1f5ceb08e59f6be09a193c4a20bb3f6924",
             "loop_v2a_astra_advanced_worker.toml": "126dcd5f9cde073034df91bdb2cad0e04ca2d2b02071182afe9fa1bead3be340",
             "loop_v2a_astra_deep_reviewer.toml": "73a3c766746ad0358c53260605f3cf39a7dc1869f16863cabd1f26ad8e7b1819",
-            "loop_v2a_astra_security_reviewer.toml": "ffbb3e095fde9c754881f2a8c968d01dd4d844f459cf82b3118fbe927fa266f0",
+            "loop_v2a_astra_security_reviewer.toml": "504991e5e6a69e0578598de8a67f5240c7b40028a41ac799e5a1bc0a319e182d",
         }
         self.assertEqual(
             expected,
@@ -169,11 +169,9 @@ class AgentProfileValidationTests(unittest.TestCase):
     def test_adopted_xhigh_profiles_preserve_inactive_rollback_values(self) -> None:
         previous = {
             "loop_v2a_deep_reviewer": {"model": "gpt-5.6-sol", "model_reasoning_effort": "high"},
-            "loop_v2a_security_reviewer": {"model": "gpt-5.6-sol", "model_reasoning_effort": "high"},
             "loop_v2a_exceptional_researcher": {"model": "gpt-5.6-sol"},
             "loop_v2a_astra_advanced_worker": {"model": "gpt-6-astra", "model_reasoning_effort": "medium"},
             "loop_v2a_astra_deep_reviewer": {"model": "gpt-6-astra", "model_reasoning_effort": "high"},
-            "loop_v2a_astra_security_reviewer": {"model": "gpt-6-astra", "model_reasoning_effort": "high"},
         }
         for name, former in previous.items():
             with self.subTest(role=name):
@@ -764,6 +762,28 @@ class AgentProfilePreflightTests(unittest.TestCase):
         )
         self.assertEqual(("human-gate", "human-gate"), (result["state"], result["decision"]))
         self.assertEqual("profile-name-collision", result["reason"])
+
+    def test_security_defaults_keep_independent_opt_in_and_runtime_checks(self) -> None:
+        baseline = "loop_v2a_security_reviewer"
+        candidate = "loop_v2a_astra_security_reviewer"
+        facts = self.ready_facts("gpt-6.1-sol", "high")
+        facts["parent_sandbox_mode"] = "read-only"
+        self.assertEqual("ready", self.check(baseline, facts)["decision"])
+        self.assertEqual("candidate-not-qualified-or-disabled", self.check(candidate, facts)["state"])
+        for name in (baseline, candidate):
+            entry = self.entries[name]
+            self.assertEqual(("security-reviewer", "deep", "read-only"), (
+                entry["capability_class"], entry["capability_tier"], entry["sandbox_expectation"]))
+            mapping = entry["runtime_mapping"]
+            self.assertEqual(("gpt-6.1-sol", "high"), (mapping["model"], mapping["reasoning_effort"]))
+        for key, value in (("available_models", []), ("reasoning_efforts", {"gpt-6.1-sol": ["low"]})):
+            with self.subTest(key=key):
+                self.assertEqual("human-gate", self.check(baseline, {**facts, key: value})["decision"])
+        facts["model_surface"] = {"runtime": "cli", "source": "fixture", "observed_on": "2026-12-29"}
+        for digest in ("ffbb3e095fde9c754881f2a8c968d01dd4d844f459cf82b3118fbe927fa266f0",
+                       self.entries[baseline]["profile_sha256"]):
+            facts["enabled_candidates"] = {candidate: {"profile_sha256": digest, "quality_evidence": "fixture"}}
+            self.assertEqual("candidate-not-qualified-or-disabled", self.check(candidate, facts)["state"])
 
     def test_security_profile_is_defensive_and_local_first(self) -> None:
         profile = VALIDATOR.load_profile(

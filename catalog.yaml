@@ -4,15 +4,15 @@
 # skill. routes_to is always a list and is required only for deprecated aliases.
 
 name: codex-dev-skills
-version: "0.50.0"
-release_notes: docs/releases/v0.50.0-split.md
+version: "0.51.1"
+release_notes: docs/releases/v0.51.1-split.md
 platforms:
   - codex
   - codex-desktop
 
 groups:
   shared-review-gates:
-    description: Shared review gates with candidate-specific security evidence prompts and manually confirmed native scan report digests, bounded workflow transitions, current trusted-policy checks and safe identity mismatch diagnostics, lightweight requirements traceability, closure triage, safety policies, delegation trade-offs, and task briefs for conflicting constraints.
+    description: Shared review gates with configurable reviewer execution, candidate-specific security evidence prompts and manually confirmed native scan report digests, bounded workflow transitions, current trusted-policy checks and safe identity mismatch diagnostics, lightweight requirements traceability, closure triage, safety policies, delegation trade-offs, and task briefs for conflicting constraints.
     runtime: shared
     depends_on: []
     skills:
@@ -182,7 +182,7 @@ groups:
       - source: workflows/desktop-delivery-workflow.md
 
   codex-agent-profiles:
-    description: Opt-in Loop Engineering V2a custom-agent runtime profiles.
+    description: Opt-in Loop Engineering V2a custom-agent runtime profiles with GPT-6.1 Sol high security review defaults.
     runtime: shared
     depends_on: [codex-delivery-workflow]
     agent_profiles:
