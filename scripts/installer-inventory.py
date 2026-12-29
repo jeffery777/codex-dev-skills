@@ -424,12 +424,60 @@ def skill_roots(target: Path) -> set[Path]:
     return roots
 
 
-def check_skill_sources(target: Path, old: list[dict], new: list[dict]) -> None:
+def catalog_skill_names() -> set[str]:
+    return {i["relative"].casefold() for c in reviewed_catalogs()
+            for g in c["groups"].values() for i in g["artifacts"] if i["kind"] == "skills"}
+
+
+def sibling_snapshot(root: Path, links: list[Path], names: set[str]) -> str:
+    """Identify unrelated aliases without opening anything through a link."""
+    def identity(path, kind):
+        info = path.lstat()
+        if (not kind(info.st_mode) or info.st_uid != os.getuid()
+                or (not stat.S_ISLNK(info.st_mode) and info.st_mode & 0o022)
+                or (not stat.S_ISDIR(info.st_mode) and info.st_nlink != 1)):
+            fail(f"unsafe skill alias inventory: {path}")
+        return info.st_dev, info.st_ino, info.st_mode, info.st_uid
+
+    protected = names | catalog_skill_names()
+    entries = {}
+    for count, child in enumerate(root.iterdir(), 1):
+        if count > 10000:
+            fail("skill alias inventory exceeds entry limit")
+        entries.setdefault(child.name.casefold(), []).append(child.name)
+    parents = [identity(path, stat.S_ISDIR) for path in (root.parent.parent, root.parent, root)]
+    snapshots = {}
+    for link in sorted(links):
+        link_id = identity(link, stat.S_ISLNK)
+        name = os.readlink(link)
+        if (name in snapshots or name == link.name or
+                any(not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,63}", key)
+                    or key in protected or entries.get(key) != [key] for key in (link.name, name))):
+            fail(f"unresolved skill source alias: {link}")
+        sibling = root / name
+        directory_id = identity(sibling, stat.S_ISDIR)
+        skill = sibling / "SKILL.md"
+        with os.scandir(sibling) as children:
+            only_skill = next(children, None)
+            if not only_skill or only_skill.name != "SKILL.md" or next(children, None) is not None:
+                fail(f"ambiguous skill alias target: {sibling}")
+        file_id = identity(skill, stat.S_ISREG)
+        raw = read_file(skill)
+        if parse_skill_name(raw, skill) != name:
+            fail(f"skill alias target name mismatch: {sibling}")
+        snapshots[name] = (link.name, link_id, directory_id, file_id, hashlib.sha256(raw).hexdigest())
+    return hashlib.sha256(json.dumps([parents, snapshots], sort_keys=True).encode()).hexdigest()
+
+
+def check_skill_sources(target: Path, old: list[dict], new: list[dict], *, installer: bool = False) -> str:
     """Only receipt-verified old entries may occupy managed source paths."""
     owned = {target / i["relative"] for i in old if i["kind"] == "skills"}
     names = {i["relative"].casefold() for i in old + new if i["kind"] == "skills"}
     if not names:
-        return
+        return "none"
+    home = Path.home()
+    root = home / ".agents/skills"
+    links = []
     pending = sorted(skill_roots(target))
     seen = set()
     while pending:
@@ -446,7 +494,10 @@ def check_skill_sources(target: Path, old: list[dict], new: list[dict]) -> None:
             fail("skill discovery inventory exceeds directory limit")
         for entry in directory.iterdir():
             if entry.is_symlink():
-                fail(f"unresolved skill source alias: {entry}")
+                if not installer or directory != root or home.resolve(strict=True) != home or len(links) >= 64:
+                    fail(f"unresolved skill source alias: {entry}")
+                links.append(entry)
+                continue
             if stat.S_ISDIR(entry.lstat().st_mode):
                 if entry in owned:
                     if declared_skill(entry / "SKILL.md") != entry.name:
@@ -455,6 +506,7 @@ def check_skill_sources(target: Path, old: list[dict], new: list[dict]) -> None:
                     pending.append(entry)
             elif entry.name.casefold() == "skill.md" and declared_skill(entry).casefold() in names:
                 fail(f"duplicate skill discovery source; preserve and inspect: {entry}")
+    return sibling_snapshot(root, links, names) if links else "none"
 
 
 PLUGIN_LIST_LIMIT = 8 * 1024 * 1024
@@ -590,8 +642,7 @@ def check_plugins(raw: bytes, *, installer: bool = False) -> str:
         if (len(installed) > 256 or home.resolve(strict=True) != home
                 or os.environ.get("CODEX_HOME", str(home / ".codex")) != str(home / ".codex")):
             fail("unsupported plugin inventory or profile")
-        protected = {i["relative"].casefold() for c in reviewed_catalogs()
-                     for g in c["groups"].values() for i in g["artifacts"] if i["kind"] == "skills"}
+        protected = catalog_skill_names()
         budget = {"entries": 16384, "bytes": 32 * 1024 * 1024}
         for item in installed:
             if not isinstance(item, dict):
@@ -657,8 +708,7 @@ def plan(args: argparse.Namespace) -> dict:
     retired = [item for item in old_transactions if (item["kind"], item["relative"]) not in new_keys]
     check_sources = any(i["kind"] == "skills" for i in
                         (retired if args.action == "uninstall" else new_items + retired))
-    if check_sources:
-        check_skill_sources(Path(roots["skills"]), old_items, new_items)
+    aliases = check_skill_sources(Path(roots["skills"]), old_items, new_items, installer=True) if check_sources else "none"
     old_by_key = {(item["kind"], item["relative"]): item for item in old_transactions}
     puts = [] if args.action == "uninstall" else [item for item in new_transactions
             if old_by_key.get((item["kind"], item["relative"])) != item]
@@ -668,10 +718,16 @@ def plan(args: argparse.Namespace) -> dict:
     receipt_identities = {args.receipt: receipt_after, args.history: fingerprint(Path(args.history), "file")}
     if any(item["kind"] == "agent_profiles" for item in new_items + retired):
         receipt_identities[profile_receipt] = profile_receipt_identity(Path(profile_receipt), prior)
-    return {"receipt": receipt, "check_sources": check_sources,
+    return {"receipt": receipt, "check_sources": check_sources, "aliases": aliases,
             "prior_skills": [{"kind": "skills", "relative": i["relative"]} for i in old_items if i["kind"] == "skills"],
             "puts": puts, "retired": retired, "identities": identities, "source": str(Path(args.source).resolve()),
             "receipt_identities": receipt_identities, "action": args.action, "requested": requested}
+
+
+def verify_sources(data: dict, old: list[dict], new: list[dict]) -> None:
+    root = Path(data["receipt"]["roots"]["skills"])
+    if check_skill_sources(root, old, new, installer=True) != data["aliases"]:
+        fail("skill alias inventory changed during transaction")
 
 
 def main() -> None:
@@ -706,8 +762,7 @@ def main() -> None:
     if args.command == "verify-staged":
         data = load_json(sys.stdin.buffer.readline())
         if data["check_sources"]:
-            check_skill_sources(Path(data["receipt"]["roots"]["skills"]), data["prior_skills"],
-                                data["receipt"]["artifacts"])
+            verify_sources(data, data["prior_skills"], data["receipt"]["artifacts"])
         expected = {item["kind"] + "/" + item["relative"]: item for item in data["puts"]}
         seen = set()
         for line in sys.stdin:
@@ -736,7 +791,7 @@ def main() -> None:
     elif args.command == "verify":
         check_payload(receipt["artifacts"], receipt["roots"])
         if data["check_sources"]:
-            check_skill_sources(Path(receipt["roots"]["skills"]), receipt["artifacts"], data["retired"])
+            verify_sources(data, receipt["artifacts"], data["retired"])
         for item in data["retired"]:
             path = Path(receipt["roots"][item["kind"]]) / item["relative"]
             if os.path.lexists(path):

@@ -2324,7 +2324,7 @@ discard_verified_transaction_originals() {
 }
 
 prepare_managed_plan() {
-  local action="$1" requested="$2" groups
+  local action="$1" requested="$2" groups aliases
   MANAGED_ACTION="$action"
   if [[ "$action" == "uninstall" ]]; then
     groups="$(selected_uninstall_groups "$requested")" || return 1
@@ -2353,6 +2353,7 @@ print(int(any(i["kind"] == "agent_profiles" for i in plan["puts"] + plan["retire
 from pathlib import Path
 ids = plan["receipt_identities"]
 print(int(plan["check_sources"]))
+print(plan["aliases"])
 print(ids[sys.argv[1]])
 print(ids[sys.argv[2]])
 # The first pass discovers whether to initialize the profile target.
@@ -2367,10 +2368,16 @@ print(ids[str(Path(sys.argv[3]))] if needs_profile and sys.argv[4] == "1" else "
     IFS= read -r MANAGED_CORE &&
     IFS= read -r MANAGED_PROFILES &&
     IFS= read -r MANAGED_SKILLS &&
+    IFS= read -r aliases &&
     IFS= read -r MANAGED_HISTORY_ID &&
     IFS= read -r MANAGED_INVENTORY_ID &&
     IFS= read -r MANAGED_PROFILE_ID
   } <<< "$summary" || return 1
+  if [[ -z "$aliases" || ( -n "$ALIAS_SNAPSHOT" && "$aliases" != "$ALIAS_SNAPSHOT" ) ]]; then
+    warn "Skill alias inventory changed during planning"
+    return 1
+  fi
+  ALIAS_SNAPSHOT="$aliases"
   verify_plugin_sources
 }
 
@@ -2380,7 +2387,7 @@ verify_plugin_sources() {
 
 run_managed_transaction() {
   local action="$1" requested="$2" status=0
-  local PLUGIN_SNAPSHOT=""
+  local PLUGIN_SNAPSHOT="" ALIAS_SNAPSHOT=""
   local MANAGED_SOURCE MANAGED_CORE MANAGED_SKILLS MANAGED_PROFILES MANAGED_HISTORY_ID MANAGED_INVENTORY_ID MANAGED_PROFILE_ID
   prepare_managed_plan "$action" "$requested" || return 1
   info "Selected fixed source and included Core: $MANAGED_SOURCE"
