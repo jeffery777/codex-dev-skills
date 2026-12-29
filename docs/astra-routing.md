@@ -16,7 +16,8 @@ Issue #308 subsequently migrates these four Sol profiles to GPT-6.1 Sol with
 the same efforts; see [adoption and observation](gpt61-adoption-and-observation.md).
 [Issue #444](plans/issue-444-role-defaults.md) subsequently moves advanced work
 to GPT-6.3 Astra high, deep/security/exceptional roles to GPT-6.3 Astra xhigh
-and routine review to GPT-6.2 Sol high. The three opt-in profiles remain separate. This migration is an explicit
+and routine review to GPT-6.2 Sol high. Issue #534 subsequently recommends GPT-6.1 Sol high
+for both security profiles. The three opt-in profiles remain separate. This migration is an explicit
 routing decision, not measured parity, weekly-usage savings, or a claim that
 GPT-6 was superior in this repository. The dated runtime evidence, comparison
 matrix and pilot results below remain historical and do not qualify changed

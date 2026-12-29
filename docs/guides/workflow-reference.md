@@ -387,15 +387,18 @@ Route contract version 2 preserves the four workflow capability classes and
 adds ordered capability tiers. Current daily profiles use GPT-6 Luna-low for
 mechanical reads, Luna-high for exploration, GPT-6.1 Sol medium for balanced work,
 GPT-6.1 Sol high for senior work and GPT-6.2 Sol high for routine review.
-GPT-6.3 Astra uses high for advanced work and xhigh for deep review, security
-review and exceptional research. Tier labels
+The advanced worker uses GPT-6.3 Astra high. Deep review and exceptional
+research use GPT-6.3 Astra xhigh. Both security reviewer profiles recommend
+GPT-6.1 Sol high. See the [model selection policy](../../policies/model-selection-policy.md)
+for escalation and evidence requirements. Tier labels
 are policy minima, not measured model rankings or token-price estimates.
 Exact model and reasoning availability remains current-session runtime evidence.
 Selection uses the lowest sufficient same-class tier and never silently lowers
 high-risk review requirements. The routine reviewer is V2-only; V1 retains its
 existing high-risk routing semantics.
 
-Three separate Astra-xhigh profiles remain qualified opt-in candidates. The
+The three `loop_v2a_astra_*` profiles require separate opt-in and qualification.
+Their names do not establish the model or effort used. The
 [dated Astra decision](../../docs/astra-xhigh-profile-decision.md) remains historical;
 [Shared role defaults](../plans/issue-444-role-defaults.md) records the role matrix and comparison limits. No task-quality or billing superiority
 is inferred from a role name or rate table.
@@ -685,7 +688,8 @@ The orchestrator uses the smallest shared primitives that fit the current state:
 ### GPT-6 Daily Routing
 
 一般實作使用 GPT-6.1 Sol，查讀使用 GPT-6 Luna。GPT-6.2 Sol high 承接 everyday
-審查，advanced 使用 GPT-6.3 Astra high，deep/security/exceptional 使用 GPT-6.3 Astra xhigh。新路由保留獨立 class/tier、sandbox、
+審查，advanced 使用 GPT-6.3 Astra high，deep 與 exceptional 使用 GPT-6.3 Astra xhigh。
+兩個安全審查角色推薦 GPT-6.1 Sol high，選用條件見[角色設定](../main-agent-and-subagent-settings.md)。新路由保留獨立 class/tier、sandbox、
 installed bytes 與 authority 檢查；既有 Astra candidates 仍需 qualification。
 詳見 [共享角色預設](../plans/issue-444-role-defaults.md)。官方費率與歷史有界 CLI 驗收不等於
 實測成本優勢或所有 runtime 的模型資格；歷史 receipts 按各自政策版本驗證。
