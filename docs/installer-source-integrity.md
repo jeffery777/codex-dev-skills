@@ -398,8 +398,17 @@ Add the eighth immutable source mapping for 0.37.0 at the reviewed payload commi
 
 受管技能交易在規劃、取得鎖後、套用前、寫入後及核對收據時，使用同一個
 Codex profile 的 `codex plugin list --json` 核對 `installed` 陣列。
-只有空陣列能通過。已安裝本套外掛時會重複發行，其他外掛則缺少可核對的技能清冊，
-都會阻擋交易。Desktop 單獨使用者若無相容 CLI，檔案安裝路徑也會受阻。
+空清單可繼續。非空清單限預設 Codex 家目錄及已核對的本機佈局
+（CLI 0.179.0 的 openai-curated、openai-bundled、openai-primary-runtime）。
+依 CLI 的外掛識別、來源及快取版本定位，不將描述檔版本字串當成快取目錄名稱。
+包含停用項目，兩側描述檔須一致。只接受未宣告且沒有技能目錄，或明列
+`./skills/` 且目錄存在。逐一檢查兩側的 `skills/<目錄>/SKILL.md`。
+快取可以是來源的子集（含已確認的空目錄），同路徑內容須相同。
+來源獨有項目也要查。比對目錄名、宣告名稱與所有已審清冊的受管技能名稱，忽略大小寫。
+本套外掛、別名、未知格式、權限不安全、清單矛盾、同名或交易中外掛身分與技能快照改變都會停止。
+限 256 個外掛、清單 8 MiB、兩側合計 16384 次項目核對、16 層及 32 MiB 描述檔與技能檔。
+安裝器不執行外掛程式，也不檢查非選用的其他版本。若交易失敗，只依既有身分核對回復受管檔案與收據。
+此處不放寬受控 `decide` 的空外掛要求。Desktop 單獨使用者若無相容 CLI，檔案安裝路徑也會受阻。
 無須安裝 Antigravity。只移除代理設定檔且未移除技能時，無須外掛清單。
 `status` 只比對標準根的直接目錄名稱，無法證明唯一性。
 
@@ -407,7 +416,8 @@ Codex profile 的 `codex plugin list --json` 核對 `installed` 陣列。
 指定的 `$CODEX_HOME/skills`。從目前工作目錄及自訂目標另查適用父目錄的 `.agents/skills`，
 到首個 Git 根、家目錄或檔案系統根為止。套用前及寫入後再查磁碟。
 即使目錄名不同，其他 `SKILL.md` 宣告同名也會阻擋移除，避免舊版重新生效。
-安裝器只辨識簡單前置資料及單行名稱。無法識別的格式、連結或超過 4096 個目錄
+名稱須為單行。`description` 可用明確空格縮排的 `>` 或 `|`（可附 `+` 或 `-`），
+或單行 JSON 相容的雙引號字串。其餘欄位只接受有限語法。無法識別的格式、連結或超過 4096 個目錄
 都會阻擋。請保留原件及收據，逐項核對衝突路徑和版本，另經授權處理後再試。
 
 檢查範圍不含其他工作區、管理員來源或介面快取。安裝器無法鎖定外部寫入者。
@@ -513,10 +523,21 @@ existing skill runtime dependencies still apply.
 
 Managed skill transactions check the same Codex profile during planning,
 under lock, before apply, after writing and at receipt verification.
-Only an empty `installed` array from `codex plugin list --json` passes.
-The matching plugin duplicates distribution. Other plugins lack verified
-skill inventories. Either condition, a missing CLI (including Desktop-only
-setups) or unknown inventory blocks changes. Antigravity is optional.
+An empty `installed` array from `codex plugin list --json` passes. For a nonempty list,
+only the default Codex home and verified local layouts are supported
+(openai-curated, openai-bundled and openai-primary-runtime on CLI 0.179.0).
+Bind each plugin, even if disabled, to its CLI identity, source and selected cache key.
+The key may differ from the manifest version. Both manifests must match. Require
+either no skill declaration and no skill root or an explicit `./skills/` with a directory.
+Inspect every `skills/<folder>/SKILL.md` on both sides, including source-only skills.
+The cache can be a subset, even a verified empty directory. Common files must match.
+Compare folders and declarations case-insensitively against all reviewed catalog skill names.
+Reject this package's plugin, aliases, unsafe permissions, collisions, inconsistent or
+unknown inventory, changed plugin or skill snapshots, or a missing CLI (including Desktop-only setups).
+Limits are 256 plugins, an 8 MiB listing, 16,384 entry checks, depth 16 and 32 MiB
+of manifests and skill files across both trees. The installer does not run plugin code
+or inspect unselected versions. Only managed files and receipts qualify for identity-checked
+rollback. Controlled `decide` still requires an empty installed list. Antigravity is optional.
 Profile-only removal that keeps all skills needs no plugin list.
 `status` checks direct standard folder names only.
 
@@ -525,8 +546,9 @@ the target, both home roots (`.agents/skills` and `.codex/skills`) and configure
 `$CODEX_HOME/skills`. Checks include `.agents/skills` from the current directory and custom target
 through the first Git, home or filesystem root. Disk checks repeat before apply
 and after writing. A second declaration even under a different folder blocks
-removal to prevent an older skill resurfacing. Only simple front matter with
-a single-line name is supported. Unknown formats, links or more than 4096
+removal to prevent an older skill resurfacing. Keep names on one line. A `description` may use
+space-indented `>` or `|` blocks with optional `+` or `-`, or a single-line JSON-compatible
+double-quoted string. Other fields retain restricted syntax. Unknown formats, links or more than 4096
 directories block changes. Preserve originals and receipts. Inspect conflicting
 paths and versions and obtain authorization before remediation.
 
