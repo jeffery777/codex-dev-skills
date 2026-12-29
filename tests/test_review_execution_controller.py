@@ -179,6 +179,35 @@ class FormalControllerExecutionTests(unittest.TestCase):
             self.assertEqual(0, review.main([str(output)]))
         self.assertEqual(self.row, json.loads(output.read_bytes())["receipt"]["review_execution"]["executions"][0])
 
+    def test_configured_private_run_adoption_and_hosted_readback(self):
+        root = self.fixture.root
+        request = dict(self.fixture.request, task="replacement", model="fixture-next", effort="high")
+        path = root / "replacement.json"
+        path.write_text(json.dumps(request))
+        preview, result, adopted = [root / name for name in ("preview", "result", "adopted")]
+        run = ["run", "--request", str(path)]
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(0, execution.main(run + ["--preview-selection", "--output", str(preview)]))
+            token = execution.load(preview)["confirmation"]
+            self.assertEqual(0, execution.main(run + ["--confirmed-selection", token, "--output", str(result)]))
+            row = execution.load(result)
+            adopt = ["adopt", "--task", request["task"], "--receipt", str(self.receipt_path),
+                     "--requirements", str(root / "requirements.json"), "--output", str(adopted),
+                     "--reviewed-limitations", row["report_digest"]]
+            for flags in ([], ["--reviewed-selection", self.row["result_digest"]]):
+                self.assertEqual(1, execution.main(adopt + flags))
+                self.assertFalse(adopted.exists())
+            self.assertEqual(0, execution.main(adopt + ["--reviewed-selection", row["result_digest"]]))
+        self.receipt = execution.load(adopted)
+        rc, output, errors = self.controller()
+        self.assertEqual(0, rc, errors)
+        self.assertEqual(["success"], self.trace)
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(0, review.main([str(output)]))
+        del self.receipt["review_execution"]["reviewed_selections"]
+        with self.assertRaisesRegex(execution.EvidenceError, "selection adoption mismatch"):
+            execution.validate_bundle(self.receipt["review_execution"], self.receipt)
+
     def test_renumbered_pr_requires_disposition_but_cannot_supply_the_current_role(self):
         self.fixture.request.update(task="other", pr_number=17)
         other = self.fixture.run_review(TEST_FINDINGS="1")
