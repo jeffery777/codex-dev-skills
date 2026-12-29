@@ -1,6 +1,6 @@
 # codex-dev-skills
 
-本來源採正式 Core v0.5.0 的完整 31 檔，並接入共用寫作契約：一般工程摘要保留簡短最低要求，實質文件撰寫、修改、翻譯與審查才按需讀完整規範。文件技能保留文類、作者聲音、技術精度及必要術語，區分忠實引用與自行研究證據。來源／封裝版本以 `catalog.yaml` 為準；固定身分與候選範圍見 [loading contract](policies/core-contract-loading.md) 及[準備紀錄](docs/releases/v0.51.0-split.md)。這些資料不證明已發行、已安裝或 Session 已載入。
+本來源採正式 Core v0.5.0 的完整 31 檔，並接入共用寫作契約：一般工程摘要保留簡短最低要求，實質文件撰寫、修改、翻譯與審查才按需讀完整規範。文件技能保留文類、作者聲音、技術精度及必要術語，區分忠實引用與自行研究證據。來源／封裝版本以 `catalog.yaml` 為準；固定身分與候選範圍見 [loading contract](policies/core-contract-loading.md) 及[準備紀錄](docs/releases/v0.51.1-split.md)。這些資料不證明已發行、已安裝或 Session 已載入。
 
 This source adopts the full 31-file Core v0.5.0 snapshot and its on-demand writing contract. Routine engineering summaries keep minimum requirements; substantive document tasks read the full text. Preserve genre, author voice, precision, necessary terms and machine literals, with supported citations distinct from own research evidence. The catalog defines the source/package version. Publication, installation, session loading and runtime qualification remain separate.
 
@@ -122,8 +122,8 @@ Desktop 使用 repository marketplace source。安裝後開新 chat/session；�
 
 安裝、更新或移除受管技能前，請確認同一個 Codex profile 可執行
 `codex plugin list --json`。可用 `CODEX_CLI` 指定可信 CLI 的絕對路徑。
-只有 `installed` 為空時才可繼續。其他外掛缺少技能清冊，Desktop 單獨使用且無相容
-CLI 也會受阻。檢查只涵蓋指定探索範圍。發現同名或來源不明時請保留原件與收據，
+可以與來源及版本快取均可核對、技能不衝突的本機外掛共存。僅使用 Desktop 且無相容
+CLI 時會受阻。檢查只涵蓋指定探索範圍。發現同名或來源不明時請保留原件與收據，
 依[來源核對說明](docs/installer-source-integrity.md#技能來源核對)釐清後再試。
 
 日常開發若在同一個 CLI 或 Desktop 任務內完成實作、審查與交付，
@@ -419,8 +419,8 @@ edit, delegation or external-write authority.
 
 Before installing, updating or removing managed skills, verify that
 `codex plugin list --json` works for the same Codex profile. Set `CODEX_CLI`
-to an absolute trusted CLI path if needed. Only an empty `installed` array
-passes because other plugins lack verified skill inventories. Desktop-only
+to an absolute trusted CLI path if needed. Local plugins may coexist when their source and
+installed cache can be verified and no skill conflicts exist. Desktop-only
 setups without a compatible CLI are blocked. Checks cover the documented
 roots only. Preserve files and receipts and follow the
 [skill source checks](docs/installer-source-integrity.md#skill-source-checks).

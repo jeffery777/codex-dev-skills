@@ -900,6 +900,38 @@ exec "''' + real + '''" "$@"
         self.assert_receipt_fault_restores_tree(
             old["version"], old["reviewed_revision"], target_revision=new["reviewed_revision"])
 
+    def test_v0511_mapping_preserves_reviewed_payload(self):
+        revision = "2e6f073c361afebaedb95286f663dda772bf8434"
+        prior = json.loads(subprocess.check_output(
+            ["git", "-C", str(ROOT), "show", f"{revision}:installer/source-catalogs.json"]))
+        self.assertEqual(53, len(prior["catalogs"]))
+        self.assertEqual(prior["catalogs"], REGISTRY["catalogs"][:53])
+        old, new = REGISTRY["catalogs"][52:54]
+        self.assertEqual("0.51.0", old["version"])
+        self.assertEqual(6, len(old["groups"]))
+        self.assertEqual(dict(old, reviewed_revision=revision, version="0.51.1",
+                              catalog_sha256="bd36bd17a7ef1bc3c73e2e22444790264d580504bd25e14ef43ec8d1b3f35bdf"), new)
+        section = (ROOT / "docs/installer-source-integrity.md").read_text().split("## Issue #536 ", 1)[1].split("\n## ", 1)[0]
+        self.assertIn(revision, section)
+        self.assertIn(new["catalog_sha256"], section)
+        selected, identity = inventory.load_source(self.fixed_source(revision), REGISTRY["catalogs"])
+        self.assertEqual(new, selected)
+        self.assertEqual(revision, identity["revision"])
+
+    def test_v0511_roundtrip_from_v0500_release(self):
+        self.assert_release_roundtrip(REGISTRY["catalogs"][45], REGISTRY["catalogs"][53], "0.50.0")
+
+    def test_v0511_roundtrip_from_v0510_release(self):
+        self.assert_release_roundtrip(REGISTRY["catalogs"][51], REGISTRY["catalogs"][53], "0.51.0")
+
+    def test_v0511_roundtrip_from_security_defaults(self):
+        self.assert_release_roundtrip(*REGISTRY["catalogs"][52:54], "0.51.0")
+
+    def test_v0511_receipt_failure_restores_v0510(self):
+        old, new = (REGISTRY["catalogs"][i] for i in (51, 53))
+        self.assert_receipt_fault_restores_tree(
+            old["version"], old["reviewed_revision"], target_revision=new["reviewed_revision"])
+
     def test_v0510_mapping_preserves_reviewed_payload(self):
         revision = "1291e6d5d9791e2a6ac551c1fe5784785d803a1e"
         prior = json.loads(subprocess.check_output(

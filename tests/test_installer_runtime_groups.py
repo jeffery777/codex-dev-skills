@@ -59,6 +59,26 @@ class InstallerBoundaryUnitTests(unittest.TestCase):
         self.addCleanup(self.temporary.cleanup)
         self.root = pathlib.Path(self.temporary.name).resolve()
 
+    def test_description_scalars_keep_a_single_top_level_name(self):
+        skill = self.root / "SKILL.md"
+        for scalar in (">", ">-", ">+", "|", "|-", "|+"):
+            for header in (f"name: one\ndescription: {scalar}\n  title\n\n    name: text",
+                           f"description: {scalar} # comment\n  title\n  more: words\nname: one"):
+                skill.write_bytes(("\ufeff---\n" + header + "\n---\n").replace("\n", "\r\n").encode())
+                self.assertEqual("one", inventory.declared_skill(skill))
+        for value in (r'"say \"hello\" and \\n" # note', r'"\u00e9"'):
+            skill.write_text(f"---\nname: one\ndescription: {value}\n---\n")
+            self.assertEqual("one", inventory.declared_skill(skill))
+        for header in ("description: >\n  name: hidden", "name: one\ndescription: |\n  a\nname: hidden",
+                       "name: one\ndescription: >-\n  a\ndescription: duplicate",
+                       "name: one\ndescription: >\n   first\n  bad", "name: one\ndescription: |\n\ttext",
+                       "name: one\ndescription: >\ntext", "name: one\ndescription: |",
+                       "name: one\ndescription: >2\n  text", 'name: one\ndescription: "text" name: hidden',
+                       "name: one\nother: >\n  a", "name: one\ndescription: >\n  a\x00b"):
+            with self.subTest(header=header), self.assertRaises(ValueError):
+                skill.write_text(f"---\n{header}\n---\n")
+                inventory.declared_skill(skill)
+
     def test_slash_in_nested_metadata_is_limited_to_short_description(self):
         skill = self.root / "SKILL.md"
         for header in ("description: local/team", "metadata:\n  short-description: Install from openai/skills"):
@@ -596,6 +616,158 @@ class RuntimeGroupInstallerTests(InstallerFixture):
         self.assert_version(CURRENT_VERSION)
         self.assertFalse((self.home / ".agents/skills").exists())
         self.assertEqual(self.roots, json.loads(self.receipt.read_text())["roots"])
+
+    def plugin_pair(self, name="sample", market="openai-curated", version="1.0"):
+        if market == "openai-curated":
+            base = self.home / ".codex/.tmp/plugins"
+        elif market == "openai-bundled":
+            base = self.home / ".codex/.tmp/bundled-marketplaces" / market
+        else:
+            base = self.home / ".cache/codex-runtimes/test/plugins" / market
+        source = base / "plugins" / name
+        cached = self.home / ".codex/plugins/cache" / market / name / version
+        for root in (source, cached):
+            (root / ".codex-plugin").mkdir(parents=True)
+            (root / ".codex-plugin/plugin.json").write_text(json.dumps(
+                dict(name=name, version="1.0", skills="./skills/")))
+            skill = root / "skills/feature/SKILL.md"
+            skill.parent.mkdir(parents=True)
+            skill.write_text("---\nname: independent\ndescription: |-\n  text\nmetadata:\n  short-description: x, y\n---\n")
+        item = dict(name=name, marketplaceName=market, version=version, pluginId=name + "@" + market,
+                    source=dict(source="local", path=str(source)), installed=True, enabled=True)
+        if market != "openai-curated":
+            item.update(marketplaceSource=dict(sourceType="local", source=str(base)))
+        return item, source, cached
+
+    def test_verified_plugin_sources_and_unmanaged_descriptions(self):
+        plugins = []
+        for n in range(17):
+            market = ("openai-curated", "openai-bundled", "openai-primary-runtime")[n % 3]
+            item, source, cache = self.plugin_pair(f"fixture-{n}", market, "build.42")
+            if n < 3:
+                (cache / "skills/feature").rename(self.case / f"source-only-{n}")
+            if n >= 13:
+                for root in (source, cache):
+                    (root / "skills").rename(self.case / f"{root.parent.name}-{n}")
+                    (root / ".codex-plugin/plugin.json").write_text(json.dumps(dict(name=item["name"], version="1")))
+            plugins.append(item)
+        skill = self.home / ".codex/skills/slide-maker/SKILL.md"
+        skill.parent.mkdir(parents=True)
+        skill.write_text("---\ndescription: >-\n  first\n  second\nname: slide-maker\n---\n")
+        raw = json.dumps(dict(installed=plugins))
+        with self.assertRaisesRegex(ValueError, "controlled use"):
+            inventory.check_plugins(raw.encode())
+        pathlib.Path(self.env["CODEX_CLI"]).write_text("#!/bin/sh\necho '" + raw + "'\n")
+        roots = [self.home / p for p in (".codex/skills", ".codex/.tmp", ".codex/plugins", ".cache")]
+        before = tree_snapshot(*roots)
+        for action, flags in (("install", []), ("update", ["--force"]), ("uninstall", ["--yes"])):
+            result = self.run_installer(action, "shared-review-gates", *flags)
+            self.assertEqual(0, result.returncode, result.stderr)
+            self.assertEqual(action != "uninstall", (self.home / ".agents/skills/closure-triage").exists())
+            self.assertEqual(before, tree_snapshot(*roots))
+
+    def test_plugin_evidence_must_be_complete_and_consistent(self):
+        item, source, cache = self.plugin_pair()
+        with mock.patch.dict(os.environ, self.env):
+            def check(rows, available=None):
+                return inventory.check_plugins(json.dumps(dict(installed=rows, available=available or [])).encode(),
+                                               installer=True)
+            digest = check([item])
+            self.assertEqual(64, len(digest))
+            for other in (dict(pluginId="wrong"), dict(enabled=0), dict(version="../1.0"),
+                          dict(source=dict(source="local", path=str(cache))), dict(extra=True),
+                          dict(marketplaceSource=None), dict(installed=False)):
+                with self.subTest(change=other), self.assertRaises(ValueError):
+                    check([dict(item, **other)])
+            for rows, available in (([item, item], []), ([item], [None]), ([item], [{"name": "sample"}])):
+                with self.assertRaises(ValueError):
+                    check(rows, available)
+            skill = source / "skills/feature/SKILL.md"
+            original = skill.read_bytes()
+            for text in ("name: independent", "name: closure-triage", "name: one\nname: two"):
+                skill.write_text(f"---\n{text}\n---\n")
+                with self.assertRaises(ValueError):
+                    check([item])
+            skill.write_bytes(original)
+            extra = source / "skills/other/SKILL.md"
+            extra.parent.mkdir()
+            extra.write_text("---\ndescription: >\n  words\nname: Closure-Triage\n---\n")
+            with self.assertRaisesRegex(ValueError, "duplicate skill"):
+                check([item])
+            extra.write_bytes(original)
+            self.assertNotEqual(digest, check([item]))
+            extra.parent.rename(cache / "skills/other")
+            with self.assertRaises(ValueError):
+                check([item])
+            (cache / "skills/other").rename(self.case / "detached")
+            (cache / "skills/feature").rename(cache / "skills/closure-triage")
+            with self.assertRaisesRegex(ValueError, "duplicate skill"):
+                check([item])
+            (cache / "skills/closure-triage").rename(cache / "skills/feature")
+            manifest = cache / ".codex-plugin/plugin.json"
+            for value in ('{"name":"sample","name":"sample"}', '{"name":"sample","version":"1"}',
+                          '{"name":"sample","version":"1","skills":"../other"}', 'x' * (8 * 1024 * 1024 + 1)):
+                manifest.write_text(value)
+                with self.assertRaises(ValueError):
+                    check([item])
+            manifest.write_bytes((source / ".codex-plugin/plugin.json").read_bytes())
+            self.assertEqual(digest, check([item]))
+            (cache / "skills").rename(self.case / "held")
+            with self.assertRaises((ValueError, OSError)):
+                check([item])
+
+    def test_plugin_tree_rejects_unsafe_and_unbounded_sources(self):
+        item, source, cache = self.plugin_pair()
+        def tree(entries=100, size=4096):
+            return inventory.plugin_tree(source, self.home, item["name"], set(), dict(entries=entries, bytes=size))
+
+        for entries, size in ((1, 4096), (100, 5)):
+            with self.assertRaises(ValueError):
+                tree(entries, size)
+        skill = source / "skills/feature/SKILL.md"
+        skill.rename(self.case / "held")
+        for make in (lambda: os.mkfifo(skill), lambda: skill.symlink_to(self.case / "held"),
+                     lambda: os.link(self.case / "held", skill)):
+            make()
+            with self.assertRaises(ValueError):
+                tree()
+            skill.unlink()
+        (self.case / "held").rename(skill)
+        skill.chmod(0o666)
+        with self.assertRaises(ValueError):
+            tree()
+        skill.chmod(0o600)
+        (source / ("deep/" * 17)).mkdir(parents=True)
+        with self.assertRaisesRegex(ValueError, "depth"):
+            tree()
+
+    def test_verified_plugin_drift_rolls_back_managed_files_only(self):
+        self.seed(CURRENT_VERSION, groups=["shared-review-gates"])
+        item, source, cache = self.plugin_pair()
+        (self.state / "backups/v1").mkdir(mode=0o700, parents=True, exist_ok=True)
+        item["enabled"] = False
+        raw = json.dumps(dict(installed=[item]))
+        cli = pathlib.Path(self.env["CODEX_CLI"])
+        for change in (2, 3, 4, 5):
+            counter = self.case / f"counter-{change}"
+            new = source / f"skills/added-{change}/SKILL.md"
+            cli.write_text(f"""#!/bin/sh
+echo probe >> '{counter}'
+if [ "$(wc -l < '{counter}')" -eq {change} ]; then
+    mkdir '{new.parent}'
+    printf '%s\\n' --- 'name: other-{change}' --- > '{new}'
+fi
+echo '{raw}'
+""")
+            before = tree_snapshot(self.state, self.home / ".agents/skills", self.home / ".codex/templates", cache)
+            result = self.run_installer("uninstall", "shared-review-gates", "--yes")
+            self.assertNotEqual(0, result.returncode)
+            self.assertIn("inventory changed", result.stderr)
+            self.assertEqual(change, len(counter.read_text().splitlines()))
+            self.assertEqual(f"---\nname: other-{change}\n---\n", new.read_text())
+            self.assertEqual(before, tree_snapshot(self.state, self.home / ".agents/skills",
+                                                   self.home / ".codex/templates", cache))
+            self.assert_version(CURRENT_VERSION)
 
     def test_plugin_collision_uses_only_fixture_cli_including_symlink(self):
         cli = self.case / "fake-cli"
