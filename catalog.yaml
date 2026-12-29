@@ -182,7 +182,7 @@ groups:
       - source: workflows/desktop-delivery-workflow.md
 
   codex-agent-profiles:
-    description: Opt-in Loop Engineering V2a custom-agent runtime profiles.
+    description: Opt-in Loop Engineering V2a custom-agent runtime profiles with GPT-6.1 Sol high security review defaults.
     runtime: shared
     depends_on: [codex-delivery-workflow]
     agent_profiles:

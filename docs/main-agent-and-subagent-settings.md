@@ -36,7 +36,10 @@ and [model controls](https://learn.chatgpt.com/docs/models).
 [配對初篩](plans/issue-442-astra-adaptation.md) 未證明任何設定較快或較準。
 
 #442 將三個 `loop_v2a_astra_*` 候選設定為 `gpt-6.3-astra`／`xhigh`。
-[共享預設與評測](plans/issue-444-role-defaults.md) 將 advanced 改為 GPT-6.3 Astra high，deep、security 與 exceptional 改為 GPT-6.3 Astra xhigh。即使模型相同，基準與候選仍按各自角色和摘要判定。
+[共享預設與評測](plans/issue-444-role-defaults.md) 將 advanced 改為 GPT-6.3 Astra high，deep、security 與 exceptional 改為 GPT-6.3 Astra xhigh。這是當時的選擇。
+#534 將兩個安全審查角色的推薦值改為 `gpt-6.1-sol`／`high`。
+只有任務確有需要、平台允許且已核實能力時，才可選 `gpt-6-astra`，並記錄理由與實際設定。
+即使模型相同，基準與候選仍按各自角色和摘要判定。
 舊候選的資格摘要不匹配時，依既有規則回退。不要改寫舊紀錄來啟用新候選。
 歷史證據另行保存。現行資格檔每個角色只允許一筆紀錄，停用的紀錄也計入。
 同名重複會使整份資格檔遭拒。依正式程序核發新資格後才替換對應紀錄。
@@ -140,10 +143,11 @@ Composition 與 [Agent Task Brief](../templates/orchestration/agent-task-brief.t
 | Explorer／GPT-6 Luna-high | 搜尋問題、證據位置、範圍與停止搜尋條件。 |
 | Worker／balanced 用 GPT-6.1 Sol medium、senior 用 GPT-6.1 Sol high、advanced 用 GPT-6.3 Astra high | 依分類選角色；指定檔案 ownership、可自行決定的局部細節、行為驗收與必要測試。 |
 | Routine reviewer／GPT-6.2 Sol-high | 唯讀 everyday review；不得用於 deep/security review 或自行修正。 |
-| Deep/security reviewer／GPT-6.3 Astra xhigh | 唯讀、反例與風險邊界、severity／檔案證據、漏測與限制；不得自行修正或合併。 |
+| Security reviewer／GPT-6.1 Sol high | 核實權限、獨立性及技術唯讀，保留執行證據。官方掃描另依原有規範辦理。 |
+| Deep reviewer／GPT-6.3 Astra xhigh | 唯讀、反例與風險邊界、severity／檔案證據、漏測與限制；不得自行修正或合併。 |
 | Exceptional researcher／GPT-6.3 Astra xhigh | 仍需 quality-first 與分類條件；列出比較問題、證據衝突及研究停止條件。 |
 | Delivery owner／日常 6.1 Sol-medium；困難工作可選 Astra-high | 拆解、必要委派、結果整合與整體完成；對已授權階段持續推進。 |
-| 已合格的 Astra candidates | 仍沿用對應角色責任；xhigh、runtime、scope 與 digest 需各自符合資格，舊 medium/high 資格及主代理設定不能代替。 |
+| 已合格的 Astra candidates | 沿用對應角色責任。依各候選目前的 model、effort、runtime、scope 與精確 digest 核對資格。安全候選預設為 gpt-6.1-sol high，舊資格及主代理設定不能代替。 |
 
 例如：worker 可自行沿用現有 helper 完成已接受的行為與焦點測試；發現須改變
 public API 才回報主代理重新評估。reviewer 的既定工作若是 public API 審查，

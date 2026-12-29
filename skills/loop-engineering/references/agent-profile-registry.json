@@ -108,7 +108,7 @@
     {
       "name": "loop_v2a_security_reviewer",
       "file": "loop_v2a_security_reviewer.toml",
-      "profile_sha256": "c8c79a6b3158a79b65be6a92b7acc35c575932fec6e7ab96ba63a8966b0cb1bd",
+      "profile_sha256": "90ca601cfe8304ca8b3d6321215f8f1f5ceb08e59f6be09a193c4a20bb3f6924",
       "capability_class": "security-reviewer",
       "capability_tier": "deep",
       "tier_rank": 5,
@@ -116,7 +116,7 @@
       "sandbox_expectation": "read-only",
       "allowed_workflow_scope": ["read", "search", "validate", "defensive-control-analysis", "report-findings", "report-receipt"],
       "output_contract": ["assigned_scope", "threats", "findings", "validation", "skipped_checks", "risks", "open_questions"],
-      "runtime_mapping": {"model": "gpt-6.3-astra", "reasoning_effort": "xhigh", "availability": "runtime-dependent", "last_verified": "2026-12-17", "replaceable": true},
+      "runtime_mapping": {"model": "gpt-6.1-sol", "reasoning_effort": "high", "availability": "runtime-dependent", "last_verified": "2026-12-29", "replaceable": true},
       "fallback": {"same_capability_first": true, "allow_parent_default": true, "allow_sequential": true, "human_gate_if_unresolved": true}
     },
     {
@@ -152,7 +152,7 @@
     {
       "name": "loop_v2a_astra_security_reviewer",
       "file": "loop_v2a_astra_security_reviewer.toml",
-      "profile_sha256": "ffbb3e095fde9c754881f2a8c968d01dd4d844f459cf82b3118fbe927fa266f0",
+      "profile_sha256": "504991e5e6a69e0578598de8a67f5240c7b40028a41ac799e5a1bc0a319e182d",
       "capability_class": "security-reviewer",
       "capability_tier": "deep",
       "tier_rank": 5,
@@ -160,7 +160,7 @@
       "sandbox_expectation": "read-only",
       "allowed_workflow_scope": ["read", "search", "validate", "defensive-control-analysis", "report-findings", "report-receipt"],
       "output_contract": ["assigned_scope", "threats", "findings", "validation", "skipped_checks", "risks", "open_questions"],
-      "runtime_mapping": {"model": "gpt-6.3-astra", "reasoning_effort": "xhigh", "availability": "runtime-dependent", "last_verified": "2026-12-17", "replaceable": true},
+      "runtime_mapping": {"model": "gpt-6.1-sol", "reasoning_effort": "high", "availability": "runtime-dependent", "last_verified": "2026-12-29", "replaceable": true},
       "fallback": {"same_capability_first": true, "allow_parent_default": true, "allow_sequential": true, "human_gate_if_unresolved": true},
       "candidate_for": "loop_v2a_security_reviewer"
     },
