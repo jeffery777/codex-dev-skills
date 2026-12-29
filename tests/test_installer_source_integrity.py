@@ -852,6 +852,54 @@ exec "''' + real + '''" "$@"
                 self.assertEqual(entry["catalog_sha256"], receipt["source"]["catalog_sha256"])
                 inventory.check_payload(receipt["artifacts"], self.roots)
 
+    def test_issue534_security_defaults_mapping(self):
+        revision = "a0e4dada40ccd7b3d12b3d7c0783dca7d6250820"
+        prior = json.loads(subprocess.check_output(
+            ["git", "-C", str(ROOT), "show", f"{revision}:installer/source-catalogs.json"]))
+        self.assertEqual(52, len(prior["catalogs"]))
+        self.assertEqual(prior["catalogs"], REGISTRY["catalogs"][:52])
+        old, new = REGISTRY["catalogs"][51:53]
+        source = self.fixed_source(revision)
+        digest = hashlib.sha256((source / "catalog.yaml").read_bytes()).hexdigest()
+        self.assertNotIn(digest, {e["catalog_sha256"] for e in prior["catalogs"]})
+        section = (ROOT / "docs/installer-source-integrity.md").read_text().split("## Issue #534 ", 1)[1].split("\n## ", 1)[0]
+        self.assertIn(revision, section)
+        self.assertIn(digest, section)
+        expected = json.loads(json.dumps(old))
+        expected.update(reviewed_revision=revision, catalog_sha256=digest)
+        changes = {
+            "agent-profiles/loop_v2a_security_reviewer.toml": 2,
+            "agent-profiles/loop_v2a_astra_security_reviewer.toml": 1,
+            "policies/model-selection-policy.md": 1,
+            "skills/loop-engineering/references/agent-profile-registry.json": 1,
+            "skills/loop-engineering/references/agent-routing.md": 1,
+        }
+        for group in expected["groups"].values():
+            for item in group["artifacts"]:
+                for relative, record in item["files"].items():
+                    path = str(Path(item["source"]) / relative)
+                    if path in changes:
+                        actual = hashlib.sha256((source / path).read_bytes()).hexdigest()
+                        self.assertNotEqual(record["sha256"], actual)
+                        record["sha256"] = actual
+                        changes[path] -= 1
+        self.assertFalse(any(changes.values()), changes)
+        self.assertEqual(expected, new)
+        self.assertEqual(new, inventory.load_source(source, REGISTRY["catalogs"])[0])
+
+    def test_issue534_security_profiles_roundtrip(self):
+        self.assert_profile_roundtrip(*REGISTRY["catalogs"][51:53], {
+            "loop_v2a_security_reviewer.toml", "loop_v2a_astra_security_reviewer.toml",
+        })
+
+    def test_issue534_same_version_roundtrip(self):
+        self.assert_release_roundtrip(*REGISTRY["catalogs"][51:53], "0.51.0")
+
+    def test_issue534_receipt_failure_restores_tree(self):
+        old, new = REGISTRY["catalogs"][51:53]
+        self.assert_receipt_fault_restores_tree(
+            old["version"], old["reviewed_revision"], target_revision=new["reviewed_revision"])
+
     def test_v0510_mapping_preserves_reviewed_payload(self):
         revision = "1291e6d5d9791e2a6ac551c1fe5784785d803a1e"
         prior = json.loads(subprocess.check_output(
